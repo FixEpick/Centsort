@@ -85,3 +85,7 @@ release {
 
 - [ ] Release подписан (upload key / Play App Signing).
 - [ ] `applicationId` = `com.centsort.app`.
+
+## 6. Публикация релиза
+
+Полный цикл выпуска версии (бамп `versionCode`/`versionName`, тесты, `assembleRelease`, `apksigner verify`, GitHub Release с APK-asset для автообновления) — см. workflow `/release-update` (`.windsurf/workflows/release-update.md`).
