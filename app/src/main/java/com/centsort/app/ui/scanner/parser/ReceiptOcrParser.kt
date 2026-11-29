@@ -1,0 +1,243 @@
+package com.centsort.app.ui.scanner.parser
+
+import com.centsort.app.domain.model.LineItemDraft
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.util.UUID
+import java.util.regex.Pattern
+
+/** Результат OCR-распознавания чека из произвольного текста. */
+data class ParsedOcrReceipt(
+    val totalKopecks: Long?,
+    val purchaseAtMillis: Long?,
+    val sellerName: String?,
+    val lineItems: List<LineItemDraft>,
+    val rawText: String
+)
+
+/**
+ * Парсер текста чека, полученного через ML Kit OCR.
+ * Чистый Kotlin — покрыт юнит-тестами без Android-зависимостей.
+ *
+ * Устойчив к тому, что латинская модель ML Kit читает кириллицу
+ * похожими латинскими символами (ИТОГ -> UTOr / MT0r / UT0r0 и т.п.).
+ */
+object ReceiptOcrParser {
+
+    private val MONEY_PATTERN = Pattern.compile(
+        "(\\d{1,3}(?:[ \\u00A0]\\d{3})+|\\d+)[.,]\\d{2}"
+    )
+    private val DATE_DMY_PATTERN = Pattern.compile("(\\d{2})[./](\\d{2})[./](\\d{4})")
+    private val DATE_YMD_PATTERN = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})")
+    private val TOTAL_KEYWORDS = listOf("ИТОГ", "ВСЕГО", "СУММА", "ИТОГО")
+    private val PAYMENT_KEYWORDS = listOf("НАЛИЧН", "КАРТ", "БЕЗНАЛ", "СДАЧ", "ПОЛУЧ", "ОПЛАТ")
+    private val SELLER_KEYWORDS = listOf("ООО", "ИП", "АО", "ПАО", "ЗАО", "ОАО", "ИП ")
+    private val TOKEN_SPLIT = Regex("[^A-ZА-Я0-9]+")
+
+    /** Латинские символы, которые OCR выдаёт вместо кириллических. */
+    private val LOOKALIKE = mapOf(
+        'A' to 'А', 'B' to 'В', 'C' to 'С', 'E' to 'Е', 'H' to 'Н',
+        'I' to 'И', 'K' to 'К', 'M' to 'М', 'O' to 'О', 'P' to 'Р',
+        'S' to 'С', 'T' to 'Т', 'U' to 'И', 'X' to 'Х', 'Y' to 'У',
+        '0' to 'О', '3' to 'З', '6' to 'Б', '8' to 'В'
+    )
+
+    fun parse(text: String): ParsedOcrReceipt {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        return ParsedOcrReceipt(
+            totalKopecks = parseTotal(lines),
+            purchaseAtMillis = parseDate(lines),
+            sellerName = parseSeller(lines),
+            lineItems = parseLineItems(lines),
+            rawText = text.take(4000)
+        )
+    }
+
+    // ── Сумма ────────────────────────────────────────────────────────
+
+    private fun parseTotal(lines: List<String>): Long? {
+        // 1. Строки с ключевыми словами (точные или fuzzy) — с конца чека
+        for (line in lines.asReversed()) {
+            if (isTotalLine(line)) {
+                val amount = lastMoneyOnLine(line)
+                if (amount != null && amount > 0) return amount
+            }
+        }
+        // 2. Строки со знаком '=' или '₽'/'RUB' — типичный маркер итога
+        for (line in lines.asReversed()) {
+            val upper = line.uppercase()
+            if (upper.contains('=') || upper.contains('₽') || upper.contains("RUB")) {
+                val amount = lastMoneyOnLine(line)
+                if (amount != null && amount > 0) return amount
+            }
+        }
+        // 3. Самая крупная сумма в нижней половине чека
+        val bottomStart = lines.size / 2
+        var maxBottom: Long? = null
+        for (i in bottomStart until lines.size) {
+            val lineMax = maxMoneyOnLine(lines[i]) ?: continue
+            if (maxBottom == null || lineMax > maxBottom) maxBottom = lineMax
+        }
+        if (maxBottom != null && maxBottom > 0) return maxBottom
+        // 4. Fallback — максимальная валидная денежная сумма в тексте
+        var max: Long? = null
+        for (line in lines) {
+            val lineMax = maxMoneyOnLine(line) ?: continue
+            if (max == null || lineMax > max) max = lineMax
+        }
+        return max
+    }
+
+    private fun maxMoneyOnLine(line: String): Long? {
+        var max: Long? = null
+        val matcher = MONEY_PATTERN.matcher(line)
+        while (matcher.find()) {
+            val kopecks = moneyToKopecks(matcher.group()) ?: continue
+            if (kopecks > 0 && (max == null || kopecks > max)) max = kopecks
+        }
+        return max
+    }
+
+    private fun lastMoneyOnLine(line: String): Long? {
+        var last: Long? = null
+        val matcher = MONEY_PATTERN.matcher(line)
+        while (matcher.find()) {
+            last = moneyToKopecks(matcher.group())
+        }
+        return last
+    }
+
+    internal fun moneyToKopecks(raw: String): Long? {
+        return try {
+            val normalized = raw
+                .replace('\u00A0', ' ')
+                .replace(" ", "")
+                .replace(',', '.')
+            BigDecimal(normalized).movePointRight(2).longValueExact()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // ── Fuzzy-детекция строки итога ──────────────────────────────────
+
+    /** Строка содержит маркер итога: точное совпадение, нормализованное или с edit-distance <= 1. */
+    internal fun isTotalLine(line: String): Boolean {
+        val upper = line.uppercase()
+        if (TOTAL_KEYWORDS.any { upper.contains(it) }) return true
+        val normalized = normalizeOcr(upper)
+        if (TOTAL_KEYWORDS.any { normalized.contains(it) }) return true
+        val tokens = normalized.split(TOKEN_SPLIT).filter { it.length >= 3 }
+        return TOTAL_KEYWORDS.any { kw -> tokens.any { editDistanceAtMostOne(it, kw) } }
+    }
+
+    private fun normalizeOcr(upperLine: String): String {
+        return upperLine.map { LOOKALIKE[it] ?: it }.joinToString("")
+    }
+
+    private fun editDistanceAtMostOne(a: String, b: String): Boolean {
+        if (kotlin.math.abs(a.length - b.length) > 1) return false
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val curr = IntArray(b.length + 1)
+            curr[0] = i
+            for (j in 1..b.length) {
+                curr[j] = minOf(
+                    prev[j] + 1,
+                    curr[j - 1] + 1,
+                    prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1
+                )
+            }
+            prev = curr
+        }
+        return prev[b.length] <= 1
+    }
+
+    // ── Дата ─────────────────────────────────────────────────────────
+
+    private fun parseDate(lines: List<String>): Long? {
+        for (line in lines) {
+            DATE_DMY_PATTERN.matcher(line).let { m ->
+                if (m.find()) {
+                    val day = m.group(1).toIntOrNull() ?: return@let
+                    val month = m.group(2).toIntOrNull() ?: return@let
+                    val year = m.group(3).toIntOrNull() ?: return@let
+                    return runCatching {
+                        LocalDate.of(year, month, day)
+                            .atStartOfDay(java.time.ZoneId.systemDefault())
+                            .toInstant()
+                            .toEpochMilli()
+                    }.getOrNull()
+                }
+            }
+            DATE_YMD_PATTERN.matcher(line).let { m ->
+                if (m.find()) {
+                    val year = m.group(1).toIntOrNull() ?: return@let
+                    val month = m.group(2).toIntOrNull() ?: return@let
+                    val day = m.group(3).toIntOrNull() ?: return@let
+                    return runCatching {
+                        LocalDate.of(year, month, day)
+                            .atStartOfDay(java.time.ZoneId.systemDefault())
+                            .toInstant()
+                            .toEpochMilli()
+                    }.getOrNull()
+                }
+            }
+        }
+        return null
+    }
+
+    // ── Продавец ─────────────────────────────────────────────────────
+
+    private fun parseSeller(lines: List<String>): String? {
+        // Строка с юридическим ключевым словом
+        for (line in lines) {
+            val upper = line.uppercase()
+            if (SELLER_KEYWORDS.any { upper.contains(it) } && line.length in 3..80) {
+                return line
+            }
+        }
+        // Fallback — первая непустая строка разумной длины
+        return lines.firstOrNull { it.length in 3..60 && !it.matches(Regex(".*\\d{2}[.,]\\d{2}.*")) }
+    }
+
+    // ── Позиции ──────────────────────────────────────────────────────
+
+    private fun parseLineItems(lines: List<String>): List<LineItemDraft> {
+        val items = mutableListOf<LineItemDraft>()
+        for (line in lines) {
+            if (items.size >= 50) break
+            val upper = line.uppercase()
+            if (isTotalLine(line)) continue
+            if (PAYMENT_KEYWORDS.any { upper.contains(it) }) continue
+            if (DATE_DMY_PATTERN.matcher(line).find() || DATE_YMD_PATTERN.matcher(line).find()) continue
+
+            val matcher = MONEY_PATTERN.matcher(line)
+            var lastStart = -1
+            var lastText: String? = null
+            while (matcher.find()) {
+                lastStart = matcher.start()
+                lastText = matcher.group()
+            }
+            val totalKopecks = lastText?.let { moneyToKopecks(it) } ?: continue
+            if (totalKopecks <= 0) continue
+
+            val name = line.substring(0, lastStart).trim().trimEnd('-', '–', '—', ':')
+            if (name.length < 2) continue
+            // Пропускаем строки, похожие на адрес/телефон/ИНН
+            if (name.matches(Regex(".*\\d{10,}.*"))) continue
+
+            items.add(
+                LineItemDraft(
+                    id = UUID.randomUUID().toString(),
+                    name = name.take(120),
+                    quantityX1000 = 1000L,
+                    priceKopecks = totalKopecks,
+                    totalKopecks = totalKopecks,
+                    sortOrder = items.size
+                )
+            )
+        }
+        return items
+    }
+}

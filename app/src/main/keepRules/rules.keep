@@ -1,0 +1,65 @@
+# Add project specific R8 rules here.
+# AGP will combine all keep rule files in src/main/keepRules to pass to R8
+#
+# For more details, see
+#   https://d.android.com/r/tools/r8/keep-rules
+
+# If your project uses WebView with JS, uncomment the following
+# and specify the fully qualified class name to the JavaScript interface
+# class:
+#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
+#   public *;
+#}
+
+# --- SQLCipher: native methods must not be obfuscated ---
+-keep class net.zetetic.database.sqlcipher.** { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+
+# --- Room: generated implementations and entities ---
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class *
+-keepclassmembers class * {
+    @androidx.room.* <methods>;
+}
+-dontwarn androidx.room.paging.**
+
+# --- Hilt / Dagger ---
+-keep class dagger.hilt.** { *; }
+-keep class * extends dagger.hilt.android.internal.managers.ViewComponentManager$FragmentContextWrapper
+-keepclasseswithmembers class * {
+    @dagger.hilt.android.qualifiers.* <methods>;
+}
+-keep class * extends androidx.hilt.work.HiltWorker { *; }
+-keep class * extends androidx.work.ListenableWorker { *; }
+
+# --- Kotlinx Coroutines / DataStore / Serialization ---
+-keepclassmembers class kotlinx.coroutines.** { *; }
+-keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
+-keepclassmembers class * {
+    @kotlinx.serialization.* <methods>;
+}
+
+# --- ZXing QR decoding ---
+-keep class com.google.zxing.** { *; }
+-keepclassmembers enum * { *; }
+
+# --- ML Kit Text Recognition ---
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_text_bundled.** { *; }
+
+# --- WorkManager (HiltWorkerFactory lookups) ---
+-keep class * extends androidx.work.Worker { *; }
+-keep class * extends androidx.work.ListenableWorker { *; }
+-keep class * extends androidx.work.CoroutineWorker { *; }
+# --- FileProvider (APK update installer) ---
+-keep class androidx.core.content.FileProvider { *; }
+
+# --- GitHub update manager ---
+-keep class com.centsort.app.update.** { *; }
+
+# --- Coroutines MainDispatcher (ServiceLoader) ---
+-keep class kotlinx.coroutines.** { *; }
+-keep class kotlin.coroutines.** { *; }
+-keep class kotlin.sequences.** { *; }

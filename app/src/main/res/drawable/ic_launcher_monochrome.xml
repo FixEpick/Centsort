@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Coin silhouette with bar-chart cutouts (themed icon) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,21 A33,33 0 1,1 54,87 A33,33 0 1,1 54,21 Z M38,52h8v16h-8z M50,42h8v26h-8z M62,48h8v20h-8z" />
+</vector>

@@ -1,0 +1,5 @@
+sdk.dir=C:\\Users\\<user>\\AppData\\Local\\Android\\Sdk
+RELEASE_STORE_FILE=centsort-release.jks
+RELEASE_STORE_PASSWORD=
+RELEASE_KEY_ALIAS=centsort
+RELEASE_KEY_PASSWORD=

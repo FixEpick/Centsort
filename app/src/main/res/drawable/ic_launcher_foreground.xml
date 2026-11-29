@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Soft drop shadow under the coin -->
+    <path
+        android:fillColor="#40000000"
+        android:pathData="M24,64 A30,9 0 1,1 84,64 A30,9 0 1,1 24,64 Z" />
+    <!-- Gold rim -->
+    <path
+        android:fillColor="#D4AF37"
+        android:pathData="M54,21 A33,33 0 1,1 54,87 A33,33 0 1,1 54,21 Z" />
+    <!-- Mint coin face -->
+    <path
+        android:fillColor="#A8E6CF"
+        android:pathData="M54,25 A29,29 0 1,1 54,83 A29,29 0 1,1 54,25 Z" />
+    <!-- Inner gold ring detail -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="1.5"
+        android:pathData="M54,31 A23,23 0 1,1 54,77 A23,23 0 1,1 54,31 Z" />
+    <!-- Three rising bars (rounded tops) -->
+    <path
+        android:fillColor="#0F3D2E"
+        android:pathData="M40,52 h4 a2,2 0 0,1 2,2 v14 h-8 v-14 a2,2 0 0,1 2,-2 z" />
+    <path
+        android:fillColor="#0F3D2E"
+        android:pathData="M52,42 h4 a2,2 0 0,1 2,2 v24 h-8 v-24 a2,2 0 0,1 2,-2 z" />
+    <path
+        android:fillColor="#0F3D2E"
+        android:pathData="M64,48 h4 a2,2 0 0,1 2,2 v18 h-8 v-18 a2,2 0 0,1 2,-2 z" />
+</vector>

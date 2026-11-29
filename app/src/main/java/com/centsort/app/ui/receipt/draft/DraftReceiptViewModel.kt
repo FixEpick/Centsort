@@ -1,0 +1,192 @@
+package com.centsort.app.ui.receipt.draft
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.centsort.app.data.local.model.CategoryType
+import com.centsort.app.data.local.model.ReceiptSource
+import com.centsort.app.data.local.model.ReceiptStatus
+import com.centsort.app.data.receipt.ReceiptCategoryClassifier
+import com.centsort.app.data.repository.CategoryRepository
+import com.centsort.app.data.repository.ReceiptRepository
+import com.centsort.app.domain.model.LineItemDraft
+import com.centsort.app.util.parseToKopecksOrNull
+import com.centsort.app.util.todayEpochDay
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.text.NumberFormat
+import javax.inject.Inject
+
+@HiltViewModel
+class DraftReceiptViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val receiptRepository: ReceiptRepository,
+    private val categoryRepository: CategoryRepository,
+    private val categoryClassifier: ReceiptCategoryClassifier
+) : ViewModel() {
+
+    private val receiptId: String = checkNotNull(savedStateHandle["receiptId"])
+
+    private val _uiState = MutableStateFlow(DraftReceiptUiState(receiptId = receiptId))
+    val uiState: StateFlow<DraftReceiptUiState> = _uiState
+
+    private val _events = Channel<DraftEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
+
+    init {
+        load()
+    }
+
+    private fun load() {
+        viewModelScope.launch {
+            val receipt = receiptRepository.getDraft(receiptId)
+            if (receipt == null) {
+                _uiState.update { it.copy(isLoading = false, error = "load_failed") }
+                return@launch
+            }
+            val categories = categoryRepository
+                .observeByType(CategoryType.EXPENSE)
+                .first()
+                .filter { !it.isArchived }
+
+            val totalKopecks = receipt.totalKopecks
+            val totalInput = totalKopecks?.let { kopecks ->
+                val fmt = NumberFormat.getNumberInstance()
+                fmt.minimumFractionDigits = 2
+                fmt.maximumFractionDigits = 2
+                fmt.format(BigDecimal.valueOf(kopecks).movePointLeft(2))
+            } ?: ""
+
+            val dateEpochDay = receipt.purchaseAt
+                ?.let { it / 86_400_000L }
+                ?: todayEpochDay()
+
+            val lineItems = receiptRepository.getLineItems(receiptId).map { entity ->
+                LineItemDraft(
+                    id = entity.id,
+                    name = entity.name,
+                    quantityX1000 = entity.quantityX1000,
+                    priceKopecks = entity.priceKopecks,
+                    totalKopecks = entity.totalKopecks,
+                    sortOrder = entity.sortOrder
+                )
+            }
+
+            val suggested = receiptRepository.suggestCategoryForFn(receipt.fn)
+                ?.takeIf { id -> categories.any { it.id == id } }
+                ?: run {
+                    val inn = receipt.sellerName
+                        ?.let { Regex("ИНН\\s*(\\d{10}|\\d{12})").find(it)?.groupValues?.get(1) }
+                    categoryClassifier.suggestCategory(
+                        sellerName = receipt.sellerName,
+                        sellerInn = inn,
+                        lineItemNames = lineItems.map { it.name },
+                        categories = categories
+                    )
+                }
+
+            _uiState.update {
+                it.copy(
+                    totalInput = totalInput,
+                    totalKopecks = totalKopecks,
+                    dateEpochDay = dateEpochDay,
+                    categories = categories,
+                    categoryId = suggested,
+                    sellerName = receipt.sellerName,
+                    isOcrSource = receipt.source == ReceiptSource.OCR,
+                    lineItems = lineItems,
+                    canSave = totalKopecks != null && totalKopecks > 0 && suggested != null,
+                    isLoading = false
+                )
+            }
+        }
+    }
+
+    fun onTotalChange(input: String) {
+        val kopecks = parseToKopecksOrNull(input)
+        _uiState.update {
+            it.copy(
+                totalInput = input,
+                totalKopecks = kopecks,
+                canSave = kopecks != null && kopecks > 0 && it.categoryId != null
+            )
+        }
+    }
+
+    fun onDateChange(epochDay: Long) {
+        _uiState.update { it.copy(dateEpochDay = epochDay) }
+    }
+
+    fun onCategoryChange(id: String) {
+        _uiState.update {
+            it.copy(
+                categoryId = id,
+                canSave = it.totalKopecks != null && it.totalKopecks > 0
+            )
+        }
+    }
+
+    fun onNoteChange(note: String) {
+        _uiState.update { it.copy(note = note) }
+    }
+
+    // ── Позиции чека ────────────────────────────────────────────────
+
+    fun onAddLineItem(item: LineItemDraft) {
+        _uiState.update {
+            it.copy(lineItems = it.lineItems + item.copy(sortOrder = it.lineItems.size))
+        }
+    }
+
+    fun onUpdateLineItem(item: LineItemDraft) {
+        _uiState.update {
+            it.copy(lineItems = it.lineItems.map { existing ->
+                if (existing.id == item.id) item else existing
+            })
+        }
+    }
+
+    fun onDeleteLineItem(id: String) {
+        _uiState.update {
+            it.copy(lineItems = it.lineItems.filterNot { item -> item.id == id })
+        }
+    }
+
+    fun save() {
+        val state = _uiState.value
+        val total = state.totalKopecks ?: return
+        val cat = state.categoryId ?: return
+        viewModelScope.launch {
+            receiptRepository.saveAsTransaction(
+                receiptId = state.receiptId,
+                categoryId = cat,
+                amountKopecks = total,
+                dateEpochDay = state.dateEpochDay,
+                note = state.note.ifBlank { null },
+                lineItems = state.lineItems
+            ).onSuccess {
+                _events.send(DraftEvent.Saved)
+            }.onFailure {
+                _uiState.update { it.copy(error = "save_failed") }
+            }
+        }
+    }
+
+    fun discard() {
+        viewModelScope.launch {
+            receiptRepository.discard(receiptId)
+            _events.send(DraftEvent.Cancelled)
+        }
+    }
+
+    fun onErrorDismissed() {
+        _uiState.update { it.copy(error = null) }
+    }
+}

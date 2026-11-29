@@ -1,0 +1,111 @@
+package com.centsort.app.ui.scanner.parser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReceiptOcrParserTest {
+
+    private val sampleReceipt = """
+        МАГНИТ
+        ул. Ленина, 1
+        29.11.2026 12:30
+        Хлеб бородинский      45,90
+        Молоко 3.2%           89,50
+        Кофе зерновой        250,00
+        ИТОГ                 385,40
+        НАЛИЧНЫМИ            400,00
+        СДАЧА                 14,60
+    """.trimIndent()
+
+    @Test
+    fun `total from ИТОГ keyword`() {
+        val parsed = ReceiptOcrParser.parse(sampleReceipt)
+        assertEquals(38_540L, parsed.totalKopecks)
+    }
+
+    @Test
+    fun `total from ВСЕГО keyword`() {
+        val text = "Пятёрочка\nХлеб 10,00\nВСЕГО К ОПЛАТЕ 1 234,56"
+        val parsed = ReceiptOcrParser.parse(text)
+        assertEquals(123_456L, parsed.totalKopecks)
+    }
+
+    @Test
+    fun `total fallback to max amount`() {
+        val text = "Магазин\nТовар А 100,00\nТовар Б 250,50"
+        val parsed = ReceiptOcrParser.parse(text)
+        assertEquals(25_050L, parsed.totalKopecks)
+    }
+
+    @Test
+    fun `no total returns null`() {
+        val parsed = ReceiptOcrParser.parse("Просто текст без сумм")
+        assertNull(parsed.totalKopecks)
+    }
+
+    @Test
+    fun `date parsed from dd dot mm dot yyyy`() {
+        val parsed = ReceiptOcrParser.parse(sampleReceipt)
+        assertNotNull(parsed.purchaseAtMillis)
+        assertTrue(parsed.purchaseAtMillis!! > 0)
+    }
+
+    @Test
+    fun `date parsed from yyyy-mm-dd`() {
+        val parsed = ReceiptOcrParser.parse("Чек от 2026-11-29\nИТОГ 10,00")
+        assertNotNull(parsed.purchaseAtMillis)
+    }
+
+    @Test
+    fun `seller from legal keyword`() {
+        val parsed = ReceiptOcrParser.parse(sampleReceipt)
+        assertEquals("МАГНИТ", parsed.sellerName)
+    }
+
+    @Test
+    fun `seller from ООО line`() {
+        val text = "ООО Ромашка ИНН 7701234567\nХлеб 10,00\nИТОГ 10,00"
+        val parsed = ReceiptOcrParser.parse(text)
+        assertEquals("ООО Ромашка ИНН 7701234567", parsed.sellerName)
+    }
+
+    @Test
+    fun `line items parsed with names and totals`() {
+        val parsed = ReceiptOcrParser.parse(sampleReceipt)
+        assertEquals(3, parsed.lineItems.size)
+        assertEquals("Хлеб бородинский", parsed.lineItems[0].name)
+        assertEquals(4_590L, parsed.lineItems[0].totalKopecks)
+        assertEquals(1000L, parsed.lineItems[0].quantityX1000)
+    }
+
+    @Test
+    fun `total line is not parsed as line item`() {
+        val parsed = ReceiptOcrParser.parse(sampleReceipt)
+        assertTrue(parsed.lineItems.none { it.name.contains("ИТОГ") })
+        assertTrue(parsed.lineItems.none { it.name.contains("НАЛИЧНЫМИ") })
+    }
+
+    @Test
+    fun `money with thousands separator`() {
+        val parsed = ReceiptOcrParser.parse("Товар 1 234,56\nИТОГ 1 234,56")
+        assertEquals(123_456L, parsed.totalKopecks)
+    }
+
+    @Test
+    fun `empty text`() {
+        val parsed = ReceiptOcrParser.parse("")
+        assertNull(parsed.totalKopecks)
+        assertNull(parsed.purchaseAtMillis)
+        assertTrue(parsed.lineItems.isEmpty())
+    }
+
+    @Test
+    fun `raw text truncated`() {
+        val long = "x".repeat(5000)
+        val parsed = ReceiptOcrParser.parse(long)
+        assertEquals(4000, parsed.rawText.length)
+    }
+}
