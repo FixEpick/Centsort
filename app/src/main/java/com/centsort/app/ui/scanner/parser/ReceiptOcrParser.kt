@@ -29,7 +29,7 @@ object ReceiptOcrParser {
     )
     private val DATE_DMY_PATTERN = Pattern.compile("(\\d{2})[./](\\d{2})[./](\\d{4})")
     private val DATE_YMD_PATTERN = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})")
-    private val TOTAL_KEYWORDS = listOf("ИТОГ", "ВСЕГО", "СУММА", "ИТОГО")
+    private val TOTAL_KEYWORDS = listOf("ИТОГ", "ВСЕГО", "СУММА", "ИТОГО", "ОПЛАТЕ")
     private val PAYMENT_KEYWORDS = listOf("НАЛИЧН", "КАРТ", "БЕЗНАЛ", "СДАЧ", "ПОЛУЧ", "ОПЛАТ")
     private val SELLER_KEYWORDS = listOf("ООО", "ИП", "АО", "ПАО", "ЗАО", "ОАО", "ИП ")
     private val TOKEN_SPLIT = Regex("[^A-ZА-Я0-9]+")
