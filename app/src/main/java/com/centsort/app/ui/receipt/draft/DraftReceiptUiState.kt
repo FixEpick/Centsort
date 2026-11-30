@@ -14,6 +14,7 @@ data class DraftReceiptUiState(
     val totalKopecks: Long? = null,
     val dateEpochDay: Long = 0L,
     val categoryId: String? = null,
+    val suggestedNewCategoryName: String? = null,
     val categories: List<Category> = emptyList(),
     val note: String = "",
     val sellerName: String? = null,

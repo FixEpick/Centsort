@@ -146,4 +146,46 @@ class ReceiptCategoryClassifierTest {
         )
         assertEquals("cafe", result)
     }
+
+    // ── matchNoteCategory: заметки СБП/переводов ─────────────────────
+
+    @Test
+    fun `note kvartplata matches existing zhkh category`() {
+        val match = ReceiptCategoryClassifier.matchNoteCategory("Квартплата ноябрь", categories)
+        assertEquals("home", match?.categoryId)
+        assertNull(match?.newCategoryName)
+    }
+
+    @Test
+    fun `note repeator without matching category suggests new name`() {
+        val match = ReceiptCategoryClassifier.matchNoteCategory("Репетитор по математике", categories)
+        assertNull(match?.categoryId)
+        assertEquals("Репетитор", match?.newCategoryName)
+    }
+
+    @Test
+    fun `note alimenty suggests new category`() {
+        val match = ReceiptCategoryClassifier.matchNoteCategory("Алименты за ноябрь", categories)
+        assertNull(match?.categoryId)
+        assertEquals("Алименты", match?.newCategoryName)
+    }
+
+    @Test
+    fun `note kommunalka matches zhkh category`() {
+        val match = ReceiptCategoryClassifier.matchNoteCategory("Коммуналка", categories)
+        assertEquals("home", match?.categoryId)
+    }
+
+    @Test
+    fun `note internet matches svyaz category when present`() {
+        val cats = categories + cat("net", "Интернет")
+        val match = ReceiptCategoryClassifier.matchNoteCategory("Интернет ноябрь", cats)
+        assertEquals("net", match?.categoryId)
+    }
+
+    @Test
+    fun `unrelated note returns null`() {
+        val match = ReceiptCategoryClassifier.matchNoteCategory("Подарок маме", categories)
+        assertNull(match)
+    }
 }

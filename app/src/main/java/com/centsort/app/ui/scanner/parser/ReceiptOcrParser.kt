@@ -11,6 +11,7 @@ data class ParsedOcrReceipt(
     val totalKopecks: Long?,
     val purchaseAtMillis: Long?,
     val sellerName: String?,
+    val note: String?,
     val lineItems: List<LineItemDraft>,
     val rawText: String
 )
@@ -54,6 +55,11 @@ object ReceiptOcrParser {
     /** Маркеры строк оплаты/сдачи — их суммы не являются итогом чека. */
     private val TOTAL_EXCLUDE_KEYWORDS = listOf("НАЛИЧН", "СДАЧ", "ПОЛУЧ", "БЕЗНАЛ", "КАРТ")
     private val SELLER_KEYWORDS = listOf("ООО", "ИП", "АО", "ПАО", "ЗАО", "ОАО", "ИП ")
+    /** Ключевые слова поля «Сообщение/Комментарий/Назначение» банковских квитанций. */
+    private val NOTE_KEYWORDS = listOf(
+        "СООБЩЕНИЕ", "КОММЕНТАРИЙ", "НАЗНАЧЕНИЕ ПЛАТЕЖА", "НАЗНАЧЕНИЕ ПЛАТЁЖА",
+        "НАЗНАЧЕНИЕ", "ОПИСАНИЕ ОПЕРАЦИИ", "ОПИСАНИЕ ПЛАТЕЖА"
+    )
     private val TOKEN_SPLIT = Regex("[^A-ZА-Я0-9]+")
 
     /** Латинские символы, которые OCR выдаёт вместо кириллических. */
@@ -70,9 +76,46 @@ object ReceiptOcrParser {
             totalKopecks = parseTotal(lines),
             purchaseAtMillis = parseDate(lines),
             sellerName = parseSeller(lines),
+            note = parseNote(lines),
             lineItems = parseLineItems(lines),
             rawText = text.take(4000)
         )
+    }
+
+    /** Извлекает заметку из произвольного OCR-текста (используется и для rawJson черновика). */
+    fun extractNote(text: String): String? {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        return parseNote(lines)
+    }
+
+    // ── Заметка (Сообщение / Комментарий / Назначение платежа) ────────
+
+    private fun parseNote(lines: List<String>): String? {
+        for ((index, line) in lines.withIndex()) {
+            val upper = line.uppercase()
+            val normalized = normalizeOcr(upper)
+            val keyword = NOTE_KEYWORDS.firstOrNull {
+                upper.contains(it) || normalized.contains(it)
+            } ?: continue
+            // Текст после ключевого слова в той же строке
+            val kwIndex = run {
+                val direct = upper.indexOf(keyword)
+                if (direct >= 0) direct else normalized.indexOf(keyword)
+            }
+            val rest = if (kwIndex >= 0) {
+                line.substring(kwIndex + keyword.length).trim(' ', ':', '-', '—', '–', '.')
+            } else ""
+            if (rest.length >= 2) return rest.take(200)
+            // Иначе — следующая непустая строка
+            val next = lines.getOrNull(index + 1)?.trim().orEmpty()
+            if (next.length >= 2 && !next.uppercase().let { u ->
+                    NOTE_KEYWORDS.any { u.startsWith(it) } || TOTAL_KEYWORDS.any { u.contains(it) }
+                }
+            ) {
+                return next.take(200)
+            }
+        }
+        return null
     }
 
     // ── Сумма ────────────────────────────────────────────────────────

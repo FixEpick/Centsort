@@ -81,6 +81,7 @@
     <string name="draft_total_label">Сумма</string>
     <string name="draft_date_label">Дата</string>
     <string name="draft_category_label">Категория</string>
+    <string name="draft_category_create_format">%1$s +</string>
     <string name="draft_category_hint">Выберите категорию</string>
     <string name="draft_note_label">Заметка (необязательно)</string>
     <string name="draft_save">Сохранить</string>

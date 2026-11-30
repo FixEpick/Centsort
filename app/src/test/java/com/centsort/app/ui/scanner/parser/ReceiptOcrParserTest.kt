@@ -148,6 +148,45 @@ class ReceiptOcrParserTest {
     }
 
     @Test
+    fun `note extracted from soobshenie field`() {
+        val text = """
+            ВТБ Онлайн
+            Дата операции 25.11.2026, 11:35
+            Сумма операции 1 750 ₽
+            Сообщение Репетитор
+        """.trimIndent()
+        val parsed = ReceiptOcrParser.parse(text)
+        assertEquals("Репетитор", parsed.note)
+    }
+
+    @Test
+    fun `note extracted from naznachenie platezha`() {
+        val text = "Сбербанк\nНАЗНАЧЕНИЕ ПЛАТЕЖА: Алименты за ноябрь\nСумма 5 000 ₽"
+        val parsed = ReceiptOcrParser.parse(text)
+        assertEquals("Алименты за ноябрь", parsed.note)
+    }
+
+    @Test
+    fun `note extracted from kommentariy`() {
+        val text = "Т-Банк\nКомментарий Квартплата ноябрь\nСумма операции 3 200 ₽"
+        val parsed = ReceiptOcrParser.parse(text)
+        assertEquals("Квартплата ноябрь", parsed.note)
+    }
+
+    @Test
+    fun `note on next line when field is empty`() {
+        val text = "Банк\nСообщение\nКоммуналка\nСумма 800 ₽"
+        val parsed = ReceiptOcrParser.parse(text)
+        assertEquals("Коммуналка", parsed.note)
+    }
+
+    @Test
+    fun `no note when field absent`() {
+        val parsed = ReceiptOcrParser.parse(sampleReceipt)
+        assertNull(parsed.note)
+    }
+
+    @Test
     fun `raw text truncated`() {
         val long = "x".repeat(5000)
         val parsed = ReceiptOcrParser.parse(long)

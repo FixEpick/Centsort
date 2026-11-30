@@ -7,6 +7,7 @@ import com.centsort.app.data.local.model.CategoryType
 import com.centsort.app.data.local.model.ReceiptSource
 import com.centsort.app.data.local.model.ReceiptStatus
 import com.centsort.app.data.receipt.ReceiptCategoryClassifier
+import com.centsort.app.ui.scanner.parser.ReceiptOcrParser
 import com.centsort.app.data.repository.CategoryRepository
 import com.centsort.app.data.repository.ReceiptRepository
 import com.centsort.app.domain.model.LineItemDraft
@@ -79,7 +80,12 @@ class DraftReceiptViewModel @Inject constructor(
                 )
             }
 
-            val suggested = receiptRepository.suggestCategoryForFn(receipt.fn)
+            // Заметка из поля «Сообщение/Комментарий/Назначение» квитанции
+            val extractedNote = receipt.rawJson
+                ?.let { ReceiptOcrParser.extractNote(it) }
+                ?.takeIf { it.isNotBlank() }
+
+            var suggested = receiptRepository.suggestCategoryForFn(receipt.fn)
                 ?.takeIf { id -> categories.any { it.id == id } }
                 ?: run {
                     val inn = receipt.sellerName
@@ -92,6 +98,19 @@ class DraftReceiptViewModel @Inject constructor(
                     )
                 }
 
+            // Автоподбор категории по заметке платежа (СБП/переводы)
+            var suggestedNewCategory: String? = null
+            if (suggested == null && extractedNote != null) {
+                val match = ReceiptCategoryClassifier.matchNoteCategory(
+                    extractedNote, categories
+                )
+                if (match?.categoryId != null) {
+                    suggested = match.categoryId
+                } else {
+                    suggestedNewCategory = match?.newCategoryName
+                }
+            }
+
             _uiState.update {
                 it.copy(
                     totalInput = totalInput,
@@ -99,6 +118,8 @@ class DraftReceiptViewModel @Inject constructor(
                     dateEpochDay = dateEpochDay,
                     categories = categories,
                     categoryId = suggested,
+                    suggestedNewCategoryName = suggestedNewCategory,
+                    note = extractedNote ?: it.note,
                     sellerName = receipt.sellerName,
                     isOcrSource = receipt.source == ReceiptSource.OCR,
                     lineItems = lineItems,
@@ -135,6 +156,30 @@ class DraftReceiptViewModel @Inject constructor(
 
     fun onNoteChange(note: String) {
         _uiState.update { it.copy(note = note) }
+    }
+
+    /** Создаёт категорию расхода по предложенному имени и выбирает её для чека. */
+    fun createSuggestedCategory() {
+        val name = _uiState.value.suggestedNewCategoryName ?: return
+        viewModelScope.launch {
+            categoryRepository.create(
+                name = name,
+                type = CategoryType.EXPENSE,
+                icon = "info",
+                color = 0xFF5C6BC0
+            ).onSuccess { category ->
+                _uiState.update {
+                    it.copy(
+                        categories = it.categories + category,
+                        categoryId = category.id,
+                        suggestedNewCategoryName = null,
+                        canSave = it.totalKopecks != null && it.totalKopecks > 0
+                    )
+                }
+            }.onFailure {
+                _uiState.update { it.copy(error = "category_create_failed") }
+            }
+        }
     }
 
     // ── Позиции чека ────────────────────────────────────────────────

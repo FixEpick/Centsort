@@ -222,6 +222,26 @@ fun DraftReceiptScreen(
                         onSelect = viewModel::onCategoryChange
                     )
                 }
+                uiState.suggestedNewCategoryName?.let { name ->
+                    androidx.compose.material3.AssistChip(
+                        onClick = viewModel::createSuggestedCategory,
+                        label = {
+                            Text(
+                                stringResource(
+                                    R.string.draft_category_create_format,
+                                    name
+                                )
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null
+                            )
+                        },
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
             }
 
             DraftField(label = stringResource(R.string.draft_note_label)) {

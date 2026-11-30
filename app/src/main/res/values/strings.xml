@@ -80,6 +80,7 @@
     <string name="draft_total_label">Total</string>
     <string name="draft_date_label">Date</string>
     <string name="draft_category_label">Category</string>
+    <string name="draft_category_create_format">%1$s +</string>
     <string name="draft_category_hint">Choose a category</string>
     <string name="draft_note_label">Note (optional)</string>
     <string name="draft_save">Save</string>

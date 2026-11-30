@@ -93,6 +93,93 @@ class ReceiptCategoryClassifier @Inject constructor(
             return null
         }
 
+        /** Результат сопоставления заметки платежа с категорией. */
+        data class NoteCategoryMatch(
+            /** id существующей категории, если найдена; иначе null */
+            val categoryId: String?,
+            /** предлагаемое имя новой категории, если существующей нет */
+            val newCategoryName: String?
+        )
+
+        private data class NoteRule(
+            val keywords: List<String>,
+            val newCategoryName: String,
+            val categoryHints: List<String>
+        )
+
+        /** Правила для заметок СБП/переводов: ключевые слова → категория/новое имя. */
+        private val NOTE_RULES = listOf(
+            NoteRule(
+                keywords = listOf("репетитор"),
+                newCategoryName = "Репетитор",
+                categoryHints = listOf("образован", "обучен", "репетитор", "учеб", "школ")
+            ),
+            NoteRule(
+                keywords = listOf("обучение", "обучени", "курсы", "курс"),
+                newCategoryName = "Обучение",
+                categoryHints = listOf("образован", "обучен", "репетитор", "учеб", "школ")
+            ),
+            NoteRule(
+                keywords = listOf("школа", "школь"),
+                newCategoryName = "Школа",
+                categoryHints = listOf("образован", "обучен", "репетитор", "учеб", "школ")
+            ),
+            NoteRule(
+                keywords = listOf("квартплата", "квартплат"),
+                newCategoryName = "Квартплата",
+                categoryHints = listOf("жкх", "коммунал", "квартплат", "жиль", "дом")
+            ),
+            NoteRule(
+                keywords = listOf("коммуналка", "коммуналк", "коммунальные", "жкх"),
+                newCategoryName = "Коммуналка",
+                categoryHints = listOf("жкх", "коммунал", "квартплат", "жиль", "дом")
+            ),
+            NoteRule(
+                keywords = listOf("свет", "вода", "газ"),
+                newCategoryName = "Коммуналка",
+                categoryHints = listOf("жкх", "коммунал", "квартплат", "жиль", "дом")
+            ),
+            NoteRule(
+                keywords = listOf("интернет"),
+                newCategoryName = "Интернет",
+                categoryHints = listOf("связь", "интернет", "коммуникац")
+            ),
+            NoteRule(
+                keywords = listOf("алименты", "алимент"),
+                newCategoryName = "Алименты",
+                categoryHints = listOf("семь", "деть", "алимент", "ребен")
+            ),
+            NoteRule(
+                keywords = listOf("ребенку", "детям", "дети"),
+                newCategoryName = "Дети",
+                categoryHints = listOf("семь", "деть", "алимент", "ребен")
+            )
+        )
+
+        /**
+         * Сопоставляет заметку платежа («Репетитор», «Квартплата», «Алименты»…)
+         * с категориями пользователя. Возвращает id существующей категории
+         * или предлагаемое имя для создания новой. null — правила не сработали.
+         */
+        fun matchNoteCategory(note: String, categories: List<Category>): NoteCategoryMatch? {
+            val normalizedNote = normalize(note)
+            if (normalizedNote.isBlank()) return null
+            val rule = NOTE_RULES.firstOrNull { r ->
+                r.keywords.any { normalizedNote.contains(it) }
+            } ?: return null
+            val eligible = categories.filter {
+                it.type == CategoryType.EXPENSE && !it.isArchived
+            }
+            for (hint in rule.categoryHints) {
+                eligible.forEach { cat ->
+                    if (normalize(cat.name).contains(hint)) {
+                        return NoteCategoryMatch(categoryId = cat.id, newCategoryName = null)
+                    }
+                }
+            }
+            return NoteCategoryMatch(categoryId = null, newCategoryName = rule.newCategoryName)
+        }
+
         internal fun normalize(raw: String): String {
             return raw.lowercase()
                 .replace('ё', 'е')
