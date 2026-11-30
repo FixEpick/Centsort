@@ -20,6 +20,7 @@ import com.centsort.app.data.local.model.TransactionSource
 import com.centsort.app.data.local.model.TransactionType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.BufferedWriter
+import java.io.File
 import java.io.OutputStreamWriter
 import java.util.zip.ZipInputStream
 import javax.inject.Inject
@@ -674,8 +675,27 @@ class BackupImporter @Inject constructor(
                     w.write(CsvUtil.writeLine(listOf(e.file, e.line.toString(), e.reason)))
                 }
             }
+            pruneOldErrorFiles(dir)
         } catch (_: Exception) {
             // best effort
         }
+    }
+
+    /** Хранит только последние [MAX_ERROR_REPORTS] отчётов об ошибках импорта. */
+    private fun pruneOldErrorFiles(dir: File) {
+        try {
+            dir.listFiles { f ->
+                f.isFile && f.name.startsWith("import_errors_") && f.name.endsWith(".csv")
+            }
+                ?.sortedByDescending { it.lastModified() }
+                ?.drop(MAX_ERROR_REPORTS)
+                ?.forEach { it.delete() }
+        } catch (_: Exception) {
+            // best effort
+        }
+    }
+
+    private companion object {
+        const val MAX_ERROR_REPORTS = 3
     }
 }

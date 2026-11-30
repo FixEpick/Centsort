@@ -27,7 +27,7 @@
     <string name="add_category_label">Category</string>
     <string name="add_date_label">Date</string>
     <string name="add_note_label">Note (optional)</string>
-    <string name="add_scan_receipt">Scan receipt</string>
+    <string name="add_scan_receipt">Receipt (scan / photo / PDF)</string>
     <string name="cd_fab_add">Add transaction</string>
     <string name="categories_add">Add category</string>
     <string name="categories_edit">Edit category</string>
@@ -250,9 +250,8 @@
   <string name="scan_duplicate_title">Receipt already scanned</string>
   <string name="scan_duplicate_message">This QR code has already been used and added to your transaction history. Add it again or close?</string>
   <string name="scan_duplicate_rescan">Add again</string>
-  <string name="scan_file_button">Upload file</string>
+  <string name="scan_file_button">Choose photo / PDF</string>
   <string name="scan_file_import_failed">Could not recognize a receipt from the file</string>
-  <string name="add_file_receipt">Upload file (photo / PDF)</string>
   <string name="receipt_details_title">Receipt details</string>
   <string name="transaction_details_title">Transaction</string>
   <string name="receipt_details_seller">Seller</string>

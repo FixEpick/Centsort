@@ -253,7 +253,6 @@
   <string name="scan_duplicate_rescan">Добавить заново</string>
   <string name="scan_file_button">Выбрать фото / PDF</string>
   <string name="scan_file_import_failed">Не удалось распознать чек из файла</string>
-  <string name="add_file_receipt">Загрузить файл (фото / PDF)</string>
   <string name="receipt_details_title">Детали чека</string>
   <string name="transaction_details_title">Операция</string>
   <string name="receipt_details_seller">Продавец</string>

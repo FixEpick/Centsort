@@ -96,6 +96,7 @@ class CentsortApp : Application(), Configuration.Provider {
                 .onFailure { Log.w("CentsortSeed", "default seed failed", it) }
         }
         applicationScope.launch { silentUpdateCheck() }
+        applicationScope.launch { runCatching { updateManager.cleanupStaleApks() } }
         val isDebug = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         if (isDebug) {
             applicationScope.launch {

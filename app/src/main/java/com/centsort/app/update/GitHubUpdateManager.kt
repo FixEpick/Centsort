@@ -28,6 +28,7 @@ class GitHubUpdateManager @Inject constructor(
             "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
         private const val TIMEOUT_MS = 10_000
         private const val APK_FILE_NAME = "centsort-update.apk"
+        private const val APK_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
     }
 
     val isRepoConfigured: Boolean
@@ -103,6 +104,15 @@ class GitHubUpdateManager @Inject constructor(
     }
 
     fun downloadedApkFile(): File = File(context.cacheDir, "updates/$APK_FILE_NAME")
+
+    /** Удаляет скачанные APK старше недели — кэш обновлений в cacheDir. */
+    fun cleanupStaleApks() {
+        val dir = File(context.cacheDir, "updates")
+        val cutoff = System.currentTimeMillis() - APK_MAX_AGE_MS
+        dir.listFiles { f -> f.isFile && f.extension.equals("apk", ignoreCase = true) }
+            ?.filter { it.lastModified() < cutoff }
+            ?.forEach { it.delete() }
+    }
 
     fun canInstallPackages(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
