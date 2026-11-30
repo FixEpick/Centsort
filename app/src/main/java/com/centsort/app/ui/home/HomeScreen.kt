@@ -53,6 +53,7 @@ import com.centsort.app.ui.home.components.BudgetStrip
 import com.centsort.app.ui.home.components.DayHeader
 import com.centsort.app.ui.home.components.MonthSwitcher
 import com.centsort.app.ui.home.components.ReceiptDetailsBottomSheet
+import com.centsort.app.ui.home.components.RecurringPaymentsBlock
 import com.centsort.app.ui.home.components.TransactionRow
 import com.centsort.app.ui.home.components.TransferRow
 import com.centsort.app.util.formatKopecks
@@ -66,6 +67,7 @@ fun HomeScreen(
     onBudgetClick: (java.time.YearMonth) -> Unit,
     onScanClick: () -> Unit,
     onTransferClick: () -> Unit,
+    onRecurringClick: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -105,6 +107,12 @@ fun HomeScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)
+            )
+
+            RecurringPaymentsBlock(
+                payments = uiState.recurringPayments,
+                onRunNow = viewModel::onRecurringRunNow,
+                onOpenAll = onRecurringClick
             )
 
             // Account Filter Chips

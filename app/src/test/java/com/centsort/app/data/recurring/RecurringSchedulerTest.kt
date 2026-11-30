@@ -91,4 +91,45 @@ class RecurringSchedulerTest {
         assertEquals(day(2025, 1, 1), dates.first())
         assertEquals(day(2025, 1, 7), dates.last())
     }
+
+    // ── Окно напоминаний 0..7 дней ──────────────────────────────────
+
+    @Test
+    fun `daysUntil computes difference`() {
+        val today = day(2025, 6, 1)
+        assertEquals(0L, RecurringScheduler.daysUntil(today, today))
+        assertEquals(7L, RecurringScheduler.daysUntil(day(2025, 6, 8), today))
+        assertEquals(-3L, RecurringScheduler.daysUntil(day(2025, 5, 29), today))
+    }
+
+    @Test
+    fun `inReminderWindow covers 0 to 7 days inclusive`() {
+        val today = day(2025, 6, 1)
+        assertEquals(false, RecurringScheduler.inReminderWindow(day(2025, 5, 31), today)) // просрочен
+        assertEquals(true, RecurringScheduler.inReminderWindow(today, today))          // сегодня
+        assertEquals(true, RecurringScheduler.inReminderWindow(day(2025, 6, 8), today)) // +7
+        assertEquals(false, RecurringScheduler.inReminderWindow(day(2025, 6, 9), today))// +8
+    }
+
+    @Test
+    fun `needsNotification at 7 days for all payments`() {
+        val today = day(2025, 6, 1)
+        val in7 = day(2025, 6, 8)
+        assertEquals(true, RecurringScheduler.needsNotification(in7, today, autoCreate = true))
+        assertEquals(true, RecurringScheduler.needsNotification(in7, today, autoCreate = false))
+    }
+
+    @Test
+    fun `needsNotification on due day only for manual payments`() {
+        val today = day(2025, 6, 1)
+        assertEquals(false, RecurringScheduler.needsNotification(today, today, autoCreate = true))
+        assertEquals(true, RecurringScheduler.needsNotification(today, today, autoCreate = false))
+    }
+
+    @Test
+    fun `needsNotification false inside window and far ahead`() {
+        val today = day(2025, 6, 1)
+        assertEquals(false, RecurringScheduler.needsNotification(day(2025, 6, 3), today, autoCreate = false))
+        assertEquals(false, RecurringScheduler.needsNotification(day(2025, 6, 20), today, autoCreate = false))
+    }
 }

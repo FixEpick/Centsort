@@ -42,7 +42,8 @@ fun CentsortNavHost(
                     navController.navigate("budgets/${yearMonth.year}/${yearMonth.monthValue}")
                 },
                 onScanClick = { navController.navigate("scan") },
-                onTransferClick = { navController.navigate("transfer") }
+                onTransferClick = { navController.navigate("transfer") },
+                onRecurringClick = { navController.navigate("recurring") }
             )
         }
         composable(BottomNavItem.STATISTICS.route) { StatisticsScreen() }

@@ -13,6 +13,7 @@ import com.centsort.app.data.recurring.RecurringScheduler
 import com.centsort.app.data.repository.RecurringPaymentRepository
 import com.centsort.app.data.local.model.ReceiptStatus
 import com.centsort.app.data.receipt.ReceiptCategoryClassifier
+import com.centsort.app.ui.categories.components.pickUnusedCategoryColor
 import com.centsort.app.ui.scanner.parser.ReceiptOcrParser
 import com.centsort.app.data.repository.CategoryRepository
 import com.centsort.app.data.repository.ReceiptRepository
@@ -189,11 +190,12 @@ class DraftReceiptViewModel @Inject constructor(
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
+            val usedColors = _uiState.value.categories.map { it.color }
             categoryRepository.create(
                 name = trimmed,
                 type = CategoryType.EXPENSE,
-                icon = "info",
-                color = 0xFF5C6BC0
+                icon = "shopping_cart",
+                color = pickUnusedCategoryColor(usedColors)
             ).onSuccess { category ->
                 _uiState.update {
                     it.copy(

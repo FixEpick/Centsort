@@ -31,6 +31,10 @@ class RecurringPaymentRepository @Inject constructor(
     suspend fun getById(id: String): RecurringPaymentEntity? =
         database.recurringPaymentDao().getById(id)
 
+    /** Активные регулярные платежи (для напоминаний). */
+    suspend fun getActive(): List<RecurringPaymentEntity> =
+        database.recurringPaymentDao().getActive()
+
     suspend fun save(entity: RecurringPaymentEntity) {
         database.recurringPaymentDao().insert(entity)
     }
@@ -155,6 +159,8 @@ class RecurringPaymentRepository @Inject constructor(
         accountName = accounts[accountId]?.name.orEmpty(),
         categoryId = categoryId,
         categoryName = categories[categoryId]?.name.orEmpty(),
+        categoryColor = categories[categoryId]?.color ?: 0L,
+        categoryIcon = categories[categoryId]?.icon.orEmpty(),
         note = note,
         frequency = frequency,
         dayOfMonth = dayOfMonth,

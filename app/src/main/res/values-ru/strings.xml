@@ -322,4 +322,17 @@
     <string name="notification_recurring_text">Проведено регулярных платежей: %1$d</string>
     <string name="draft_repeat_regularly">Повторять регулярно</string>
     <string name="draft_repeat_hint">Создать регулярный платёж из этого чека</string>
+    <string name="recurring_block_view_all">Все</string>
+    <string name="recurring_today">Сегодня</string>
+    <string name="recurring_tomorrow">Завтра</string>
+    <string name="recurring_run_now_short">Провести</string>
+    <string name="recurring_auto_badge">Авто</string>
+    <plurals name="recurring_days_left">
+        <item quantity="one">Через %d день</item>
+        <item quantity="few">Через %d дня</item>
+        <item quantity="many">Через %d дней</item>
+        <item quantity="other">Через %d дн.</item>
+    </plurals>
+    <string name="notification_recurring_upcoming_title">Скоро регулярные платежи</string>
+    <string name="notification_recurring_upcoming_text">Скоро %1$d регулярных платежей</string>
 </resources>

@@ -30,8 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.centsort.app.R
 import com.centsort.app.domain.model.AccountType
 import com.centsort.app.ui.accounts.AccountDialog
-import com.centsort.app.ui.categories.components.ColorPicker
-import com.centsort.app.ui.categories.components.IconPicker
+import com.centsort.app.ui.categories.components.IconAndColorPickerSection
 import com.centsort.app.ui.categories.components.categoryPalette
 import com.centsort.app.util.formatKopecks
 import java.math.BigDecimal
@@ -71,7 +70,7 @@ fun AccountEditDialog(
             } ?: "0"
         )
     }
-    var icon by remember(dialog) { mutableStateOf(editing?.icon ?: "wallet") }
+    var icon by remember(dialog) { mutableStateOf(editing?.icon ?: "account_balance_wallet") }
     var color by remember(dialog) { mutableStateOf(editing?.color ?: categoryPalette.first()) }
 
     val nameBlank = name.isBlank()
@@ -143,17 +142,12 @@ fun AccountEditDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text(
-                    text = stringResource(R.string.categories_icon_label),
-                    style = MaterialTheme.typography.labelLarge
+                IconAndColorPickerSection(
+                    icon = icon,
+                    color = color,
+                    onIconChange = { icon = it },
+                    onColorChange = { color = it }
                 )
-                IconPicker(selectedIcon = icon, onSelect = { icon = it })
-
-                Text(
-                    text = stringResource(R.string.categories_color_label),
-                    style = MaterialTheme.typography.labelLarge
-                )
-                ColorPicker(selectedColor = color, onSelect = { color = it })
             }
         },
         confirmButton = {

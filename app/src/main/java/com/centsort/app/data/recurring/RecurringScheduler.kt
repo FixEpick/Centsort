@@ -46,6 +46,33 @@ object RecurringScheduler {
     fun nextAfter(dueDates: List<Long>, frequency: RecurringFrequency, dayOfMonth: Int?): Long? =
         dueDates.lastOrNull()?.let { advance(it, frequency, dayOfMonth) }
 
+    // ── Напоминания ─────────────────────────────────────────────────
+
+    /** Окно напоминания: за 7 дней до платежа и в день платежа. */
+    const val REMINDER_WINDOW_DAYS = 7L
+
+    /** Дней до платежа (может быть отрицательным для просроченных). */
+    fun daysUntil(nextRunEpochDay: Long, todayEpochDay: Long): Long =
+        nextRunEpochDay - todayEpochDay
+
+    /** Платёж попадает в окно напоминания UI (0..7 дней). */
+    fun inReminderWindow(nextRunEpochDay: Long, todayEpochDay: Long): Boolean =
+        daysUntil(nextRunEpochDay, todayEpochDay) in 0..REMINDER_WINDOW_DAYS
+
+    /**
+     * Нужно ли фоновое уведомление: за [REMINDER_WINDOW_DAYS] дней до платежа
+     * для всех, и в день платежа — только для ручных (autoCreate = false,
+     * у авто-платежей уже есть уведомление о проведении).
+     */
+    fun needsNotification(
+        nextRunEpochDay: Long,
+        todayEpochDay: Long,
+        autoCreate: Boolean
+    ): Boolean {
+        val d = daysUntil(nextRunEpochDay, todayEpochDay)
+        return d == REMINDER_WINDOW_DAYS || (d == 0L && !autoCreate)
+    }
+
     private fun nextMonthly(from: LocalDate, dayOfMonth: Int?): LocalDate {
         val anchor = (dayOfMonth ?: from.dayOfMonth).coerceIn(1, 31)
         var candidate = from.plusMonths(1).withDayOfMonth(1)

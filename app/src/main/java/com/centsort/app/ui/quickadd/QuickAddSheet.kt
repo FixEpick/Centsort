@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -382,7 +383,7 @@ private fun QuickCategoryChip(
         ),
         border = BorderStroke(
             1.dp,
-            if (selected) MaterialTheme.colorScheme.secondary
+            if (selected) Color(category.color)
             else MaterialTheme.colorScheme.outlineVariant
         ),
         shape = RoundedCornerShape(20.dp),
@@ -396,6 +397,7 @@ private fun QuickCategoryChip(
             Icon(
                 imageVector = categoryIcon(category.icon),
                 contentDescription = null,
+                tint = Color(category.color),
                 modifier = Modifier.size(16.dp)
             )
             Text(

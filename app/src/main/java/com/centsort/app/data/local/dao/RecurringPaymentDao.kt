@@ -17,6 +17,9 @@ interface RecurringPaymentDao {
     @Query("SELECT * FROM recurring_payments WHERE is_active = 1 AND next_run_epoch_day <= :todayEpochDay")
     suspend fun getDue(todayEpochDay: Long): List<RecurringPaymentEntity>
 
+    @Query("SELECT * FROM recurring_payments WHERE is_active = 1")
+    suspend fun getActive(): List<RecurringPaymentEntity>
+
     @Query("SELECT * FROM recurring_payments WHERE id = :id")
     suspend fun getById(id: String): RecurringPaymentEntity?
 

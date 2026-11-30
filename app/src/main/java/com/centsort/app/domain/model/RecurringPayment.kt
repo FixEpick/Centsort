@@ -12,6 +12,8 @@ data class RecurringPayment(
     val accountName: String,
     val categoryId: String,
     val categoryName: String,
+    val categoryColor: Long = 0L,
+    val categoryIcon: String = "",
     val note: String?,
     val frequency: RecurringFrequency,
     val dayOfMonth: Int?,

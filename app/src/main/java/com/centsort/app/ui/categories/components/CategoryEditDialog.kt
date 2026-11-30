@@ -2,10 +2,8 @@ package com.centsort.app.ui.categories.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -29,7 +27,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.centsort.app.R
 import com.centsort.app.data.local.model.CategoryType
-import com.centsort.app.domain.model.Category
 import com.centsort.app.ui.categories.CategoryDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,12 +35,15 @@ fun CategoryEditDialog(
     dialog: CategoryDialog,
     duplicateError: Boolean,
     onDismiss: () -> Unit,
-    onSave: (name: String, type: CategoryType, icon: String, color: Long) -> Unit
+    onSave: (name: String, type: CategoryType, icon: String, color: Long) -> Unit,
+    usedColors: Collection<Long> = emptyList()
 ) {
     val editing = (dialog as? CategoryDialog.Edit)?.category
     var name by remember(dialog) { mutableStateOf(editing?.name ?: "") }
-    var icon by remember(dialog) { mutableStateOf(editing?.icon ?: "info") }
-    var color by remember(dialog) { mutableStateOf(editing?.color ?: categoryPalette.first()) }
+    var icon by remember(dialog) { mutableStateOf(editing?.icon ?: "shopping_cart") }
+    var color by remember(dialog) {
+        mutableStateOf(editing?.color ?: pickUnusedCategoryColor(usedColors))
+    }
     var type by remember(dialog) {
         mutableStateOf(editing?.type ?: CategoryType.EXPENSE)
     }
@@ -102,17 +102,12 @@ fun CategoryEditDialog(
                     }
                 }
 
-                Text(
-                    text = stringResource(R.string.categories_icon_label),
-                    style = MaterialTheme.typography.labelLarge
+                IconAndColorPickerSection(
+                    icon = icon,
+                    color = color,
+                    onIconChange = { icon = it },
+                    onColorChange = { color = it }
                 )
-                IconPicker(selectedIcon = icon, onSelect = { icon = it })
-
-                Text(
-                    text = stringResource(R.string.categories_color_label),
-                    style = MaterialTheme.typography.labelLarge
-                )
-                ColorPicker(selectedColor = color, onSelect = { color = it })
             }
         },
         confirmButton = {

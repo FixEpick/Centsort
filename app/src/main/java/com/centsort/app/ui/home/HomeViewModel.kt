@@ -9,6 +9,7 @@ import com.centsort.app.data.local.model.TransactionType
 import com.centsort.app.data.repository.AccountRepository
 import com.centsort.app.data.repository.BudgetRepository
 import com.centsort.app.data.repository.ReceiptRepository
+import com.centsort.app.data.repository.RecurringPaymentRepository
 import com.centsort.app.data.repository.TransactionRepository
 import com.centsort.app.data.repository.TransferRepository
 import com.centsort.app.domain.model.Account
@@ -41,6 +42,7 @@ class HomeViewModel @Inject constructor(
     private val budgetRepository: BudgetRepository,
     private val accountRepository: AccountRepository,
     private val receiptRepository: ReceiptRepository,
+    private val recurringPaymentRepository: RecurringPaymentRepository,
     private val pendingDeleteBus: PendingDeleteBus
 ) : ViewModel() {
 
@@ -89,6 +91,9 @@ class HomeViewModel @Inject constructor(
         }
         .combine(pendingDeleteItem) { state, item ->
             applyPendingBalance(state, item)
+        }
+        .combine(recurringPaymentRepository.observeAll()) { state, recurring ->
+            state.copy(recurringPayments = recurring)
         }
         .stateIn(
             viewModelScope,
@@ -206,6 +211,10 @@ class HomeViewModel @Inject constructor(
             balanceKopecks = state.balanceKopecks + delta,
             pendingDelete = item
         )
+    }
+
+    fun onRecurringRunNow(id: String) {
+        viewModelScope.launch { recurringPaymentRepository.runNow(id) }
     }
 
     fun onTransactionClick(transaction: Transaction) {

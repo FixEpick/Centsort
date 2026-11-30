@@ -139,7 +139,8 @@ fun CategoriesScreen(
             dialog = dialog,
             duplicateError = uiState.errorRes == R.string.categories_duplicate,
             onDismiss = viewModel::onDialogDismiss,
-            onSave = viewModel::onSave
+            onSave = viewModel::onSave,
+            usedColors = uiState.categories.map { it.color }
         )
     }
 }

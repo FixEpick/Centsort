@@ -13,6 +13,7 @@ import com.centsort.app.data.repository.AccountRepository
 import com.centsort.app.data.repository.CategoryRepository
 import com.centsort.app.data.repository.TransactionRepository
 import com.centsort.app.domain.model.Category
+import com.centsort.app.ui.categories.components.pickUnusedCategoryColor
 import com.centsort.app.domain.model.Transaction
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -194,12 +195,13 @@ class BatchImportViewModel @Inject constructor(
         } else {
             CategoryType.INCOME
         }
+        val usedColors = state.categoriesByType[type].orEmpty().map { it.color }
         viewModelScope.launch {
             categoryRepository.create(
                 name = trimmed,
                 type = type,
-                icon = "info",
-                color = 0xFF5C6BC0
+                icon = "label",
+                color = pickUnusedCategoryColor(usedColors)
             ).onSuccess { category ->
                 _uiState.update { s ->
                     val newCats = s.categoriesByType.toMutableMap()

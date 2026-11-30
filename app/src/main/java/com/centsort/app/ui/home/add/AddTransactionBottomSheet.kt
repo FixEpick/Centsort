@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -26,13 +27,13 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -45,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -56,6 +58,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.centsort.app.R
 import com.centsort.app.data.local.model.TransactionType
@@ -95,15 +99,28 @@ fun AddTransactionBottomSheet(
         viewModel.saved.collect { onDismiss() }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
+    // Центральный диалог (как «Добавить категорию»): карточка 28dp + скролл + imePadding,
+    // чтобы при клавиатуре все поля и кнопки оставались доступны.
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .imePadding(),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
             Text(
                 text = stringResource(
                     if (uiState.type == TransactionType.EXPENSE) {
@@ -281,11 +298,11 @@ fun AddTransactionBottomSheet(
                     Text(stringResource(R.string.action_save))
                 }
             }
+            }
         }
     }
 
-    // DatePickerDialog рендерим СНАРУЖИ ModalBottomSheet: сам ModalBottomSheet —
-    // это Dialog, и вложенный диалог внутри его контента мгновенно дисмиссится.
+    // DatePickerDialog — отдельное окно поверх диалога (не вкладывать в контент Dialog).
     if (showDatePicker) {
         val initialMillis = LocalDate.ofEpochDay(uiState.dateEpochDay)
             .atStartOfDay(ZoneOffset.UTC)
@@ -335,7 +352,7 @@ private fun CategoryCell(
         ),
         border = BorderStroke(
             1.dp,
-            if (selected) MaterialTheme.colorScheme.secondary
+            if (selected) Color(category.color)
             else MaterialTheme.colorScheme.outlineVariant
         ),
         modifier = Modifier
@@ -348,7 +365,8 @@ private fun CategoryCell(
         ) {
             Icon(
                 imageVector = categoryIcon(category.icon),
-                contentDescription = null
+                contentDescription = null,
+                tint = Color(category.color)
             )
             Text(
                 text = category.name,

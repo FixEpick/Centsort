@@ -18,6 +18,7 @@ import com.centsort.app.data.repository.BudgetAlertService
 import com.centsort.app.data.repository.BudgetRepository
 import com.centsort.app.data.repository.CategoryRepository
 import com.centsort.app.data.repository.ReceiptRepository
+import com.centsort.app.data.repository.RecurringPaymentRepository
 import com.centsort.app.data.repository.TransactionRepository
 import com.centsort.app.data.repository.TransferRepository
 import com.centsort.app.domain.model.AccountType
@@ -53,6 +54,7 @@ class HomeAndStatsMathTest {
     private lateinit var accountRepository: AccountRepository
     private lateinit var categoryRepository: CategoryRepository
     private lateinit var receiptRepository: ReceiptRepository
+    private lateinit var recurringPaymentRepository: RecurringPaymentRepository
 
     @Before
     fun setup() {
@@ -68,6 +70,7 @@ class HomeAndStatsMathTest {
         accountRepository = AccountRepository(db)
         categoryRepository = CategoryRepository(db)
         receiptRepository = ReceiptRepository(db, budgetAlertService)
+        recurringPaymentRepository = RecurringPaymentRepository(db, budgetAlertService)
     }
 
     @After
@@ -132,7 +135,7 @@ class HomeAndStatsMathTest {
         seedFinanceData()
         val vm = HomeViewModel(
             transactionRepository, transferRepository, budgetRepository,
-            accountRepository, receiptRepository,
+            accountRepository, receiptRepository, recurringPaymentRepository,
             com.centsort.app.ui.home.PendingDeleteBus()
         )
         val state = withTimeout(5_000) {
