@@ -125,6 +125,29 @@ class ReceiptOcrParserTest {
     }
 
     @Test
+    fun `vtb sbp receipt with whole-ruble amount`() {
+        val text = """
+            ВТБ Онлайн
+            Дата операции 25.11.2026, 11:35
+            Сумма операции 1 750 ₽
+            Получатель Иванов И.И.
+            Сообщение Перевод по СБП
+            ID операции A6329083516551170G1000001
+        """.trimIndent()
+        val parsed = ReceiptOcrParser.parse(text)
+        assertEquals(175_000L, parsed.totalKopecks)
+        assertNotNull(parsed.purchaseAtMillis)
+    }
+
+    @Test
+    fun `date is not mistaken for money`() {
+        // Без ключевых слов и знаков валюты дата не должна давать сумму
+        val text = "Дата операции 25.11.2026, 11:35\nОперация выполнена"
+        val parsed = ReceiptOcrParser.parse(text)
+        assertNull(parsed.totalKopecks)
+    }
+
+    @Test
     fun `raw text truncated`() {
         val long = "x".repeat(5000)
         val parsed = ReceiptOcrParser.parse(long)

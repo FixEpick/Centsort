@@ -82,7 +82,11 @@ fun AboutScreen(
                         text = stringResource(
                             R.string.about_version_format,
                             BuildConfig.VERSION_NAME
-                        ),
+                        ) + if (BuildConfig.DEBUG) {
+                            " " + stringResource(R.string.about_version_debug_suffix)
+                        } else {
+                            ""
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

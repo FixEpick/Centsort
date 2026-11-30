@@ -13,6 +13,8 @@ import com.centsort.app.ui.scanner.parser.ParsedOcrReceipt
 import com.centsort.app.ui.scanner.parser.ParsedReceipt
 import com.centsort.app.ui.scanner.parser.ReceiptOcrParser
 import com.centsort.app.domain.model.LineItemDraft
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognizer
@@ -60,6 +62,15 @@ class ReceiptFileProcessor @Inject constructor(
             if (mime.startsWith("image/")) {
                 loadImage(uri)?.let(bitmaps::add)
             } else if (mime == "application/pdf") {
+                // 0. Текстовый слой PDF (электронные квитанции ВТБ/Сбера/Т-Банка) —
+                //    точнее OCR для кириллицы; приоритет над рендером в Bitmap.
+                val layerText = extractPdfText(uri)
+                if (!layerText.isNullOrBlank()) {
+                    val parsed = ReceiptOcrParser.parse(layerText)
+                    if (parsed.totalKopecks != null) {
+                        return@withContext Result.success(ProcessedReceipt.Ocr(parsed))
+                    }
+                }
                 bitmaps.addAll(loadPdf(uri))
             } else {
                 throw ReceiptFileException("unsupported mime: $mime")
@@ -137,6 +148,19 @@ class ReceiptFileProcessor @Inject constructor(
             bitmap
         }
         return scaleToMax(rotated, MAX_DIMENSION)
+    }
+
+    /** Извлекает текстовый слой PDF через PdfBox; null для сканов без текста. */
+    private fun extractPdfText(uri: Uri): String? {
+        return try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                PDDocument.load(input).use { doc ->
+                    PDFTextStripper().getText(doc)
+                }
+            }
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun loadPdf(uri: Uri): List<Bitmap> {

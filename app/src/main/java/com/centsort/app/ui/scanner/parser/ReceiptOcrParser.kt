@@ -27,6 +27,26 @@ object ReceiptOcrParser {
     private val MONEY_PATTERN = Pattern.compile(
         "(\\d{1,3}(?:[ \\u00A0]\\d{3})+|\\d+)[.,]\\d{2}"
     )
+    /** Сумма в целых рублях с явным знаком валюты: «1 750 ₽», «1750 руб.», «12 500 RUB». */
+    private val MONEY_WHOLE_PATTERN = Pattern.compile(
+        "(?<![\\d.,])(\\d{1,3}(?:[ \\u00A0]\\d{3})+|\\d{1,9})\\s*(?:₽|руб(?:лей|ля|ь)?\\.?|RUB)",
+        Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE
+    )
+    /** Фразы банковских квитанций/СБП — высший приоритет при поиске итога. */
+    private val TOTAL_PHRASE_KEYWORDS = listOf(
+        "СУММА ОПЕРАЦИИ", "СУММА ПЕРЕВОДА", "СУММА ПЛАТЕЖА",
+        "СУММА ЗАЧИСЛЕНИЯ", "СУММА СПИСАНИЯ", "СУММА К ОПЛАТЕ"
+    )
+    /** Паттерны, которые маскируются перед поиском денежных сумм. */
+    private val NON_MONEY_PATTERNS = listOf(
+        Pattern.compile("\\d{1,2}[./]\\d{1,2}[./]\\d{2,4}"),          // даты ДД.ММ.ГГГГ / ДД.ММ.ГГ
+        Pattern.compile("\\d{4}-\\d{2}-\\d{2}"),                     // ISO-даты
+        Pattern.compile("\\d{1,2}:\\d{2}(?::\\d{2})?"),              // время ЧЧ:ММ[:СС]
+        Pattern.compile("\\+?\\d[\\d\\s\\-()]{8,}\\d"),               // телефоны
+        Pattern.compile("\\*\\d{3,4}\\b"),                           // маски карт *3304
+        Pattern.compile("\\b\\d{4}[ -]?\\d{4}[ -]?\\d{4}[ -]?\\d{4}\\b"), // номера карт
+        Pattern.compile("\\b[A-Z0-9]{12,}\\b")                       // ID операций СБП и т.п.
+    )
     private val DATE_DMY_PATTERN = Pattern.compile("(\\d{2})[./](\\d{2})[./](\\d{4})")
     private val DATE_YMD_PATTERN = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})")
     private val TOTAL_KEYWORDS = listOf("ИТОГ", "ВСЕГО", "СУММА", "ИТОГО", "ОПЛАТЕ")
@@ -58,6 +78,16 @@ object ReceiptOcrParser {
     // ── Сумма ────────────────────────────────────────────────────────
 
     private fun parseTotal(lines: List<String>): Long? {
+        // 0. Строки с фразами банковских операций («Сумма операции» и т.п.) —
+        //    высший приоритет; сумма может быть на той же или следующей строке.
+        for (i in lines.indices.reversed()) {
+            val normalized = normalizeOcr(lines[i].uppercase())
+            if (TOTAL_PHRASE_KEYWORDS.any { normalized.contains(it) }) {
+                val amount = lastMoneyOnLine(lines[i])
+                    ?: lines.getOrNull(i + 1)?.let { lastMoneyOnLine(it) }
+                if (amount != null && amount > 0) return amount
+            }
+        }
         // 1. Строки с ключевыми словами (точные или fuzzy) — с конца чека
         for (line in lines.asReversed()) {
             if (isTotalLine(line)) {
@@ -97,23 +127,52 @@ object ReceiptOcrParser {
         return max
     }
 
-    private fun maxMoneyOnLine(line: String): Long? {
-        var max: Long? = null
-        val matcher = MONEY_PATTERN.matcher(line)
-        while (matcher.find()) {
-            val kopecks = moneyToKopecks(matcher.group()) ?: continue
-            if (kopecks > 0 && (max == null || kopecks > max)) max = kopecks
+    /** Все денежные суммы в строке: с копейками и целые рубли со знаком валюты.
+     *  Даты, время, телефоны, карты и ID операций предварительно маскируются. */
+    private fun moneyOnLine(line: String): List<Long> {
+        val masked = maskNonMoney(line)
+        val found = mutableListOf<Pair<Int, Long>>()
+        val decimal = MONEY_PATTERN.matcher(masked)
+        while (decimal.find()) {
+            moneyToKopecks(decimal.group())
+                ?.takeIf { it > 0 }
+                ?.let { found.add(decimal.start() to it) }
         }
-        return max
+        val whole = MONEY_WHOLE_PATTERN.matcher(masked)
+        while (whole.find()) {
+            wholeToKopecks(whole.group(1))
+                ?.takeIf { it > 0 }
+                ?.let { found.add(whole.start() to it) }
+        }
+        return found.sortedBy { it.first }.map { it.second }
+    }
+
+    /** Маскирует даты/время/телефоны/карты/ID пробелами, сохраняя длину строки. */
+    private fun maskNonMoney(line: String): String {
+        var s = line
+        for (pattern in NON_MONEY_PATTERNS) {
+            s = pattern.matcher(s).replaceAll { " ".repeat(it.group().length) }
+        }
+        return s
+    }
+
+    private fun wholeToKopecks(raw: String): Long? {
+        return try {
+            val normalized = raw
+                .replace('\u00A0', ' ')
+                .replace(" ", "")
+            BigDecimal(normalized).movePointRight(2).longValueExact()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun maxMoneyOnLine(line: String): Long? {
+        return moneyOnLine(line).maxOrNull()
     }
 
     private fun lastMoneyOnLine(line: String): Long? {
-        var last: Long? = null
-        val matcher = MONEY_PATTERN.matcher(line)
-        while (matcher.find()) {
-            last = moneyToKopecks(matcher.group())
-        }
-        return last
+        return moneyOnLine(line).lastOrNull()
     }
 
     internal fun moneyToKopecks(raw: String): Long? {
@@ -221,7 +280,8 @@ object ReceiptOcrParser {
             if (PAYMENT_KEYWORDS.any { upper.contains(it) }) continue
             if (DATE_DMY_PATTERN.matcher(line).find() || DATE_YMD_PATTERN.matcher(line).find()) continue
 
-            val matcher = MONEY_PATTERN.matcher(line)
+            val masked = maskNonMoney(line)
+            val matcher = MONEY_PATTERN.matcher(masked)
             var lastStart = -1
             var lastText: String? = null
             while (matcher.find()) {

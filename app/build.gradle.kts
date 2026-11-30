@@ -114,6 +114,7 @@ dependencies {
     implementation(libs.camera.view)
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.pdfbox.android)
     implementation(libs.androidx.hilt.work)
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.exifinterface)

@@ -176,6 +176,7 @@
     <string name="about_title">О приложении</string>
     <string name="about_details">Подробнее</string>
     <string name="about_version_format">Версия %1$s</string>
+    <string name="about_version_debug_suffix">(debug)</string>
     <string name="about_schema_version_format">Схема БД v%1$d</string>
     <string name="about_team">Команда Centsort</string>
     <string name="about_privacy_policy">Политика конфиденциальности</string>

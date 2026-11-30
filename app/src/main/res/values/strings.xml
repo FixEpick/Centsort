@@ -175,6 +175,7 @@
     <string name="about_title">About</string>
     <string name="about_details">Details</string>
     <string name="about_version_format">Version %1$s</string>
+    <string name="about_version_debug_suffix">(debug)</string>
     <string name="about_schema_version_format">Database schema v%1$d</string>
     <string name="about_team">Centsort team</string>
     <string name="about_privacy_policy">Privacy policy</string>
