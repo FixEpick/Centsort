@@ -8,6 +8,7 @@ import androidx.work.Configuration
 import com.centsort.app.data.datastore.SettingsDataStore
 import com.centsort.app.data.local.CentsortDatabase
 import com.centsort.app.data.local.seed.DebugSeed
+import com.centsort.app.data.local.seed.DefaultDataSeed
 import com.centsort.app.notifications.BackupNotifications
 import com.centsort.app.notifications.BudgetNotifications
 import com.centsort.app.update.GitHubUpdateManager
@@ -90,6 +91,10 @@ class CentsortApp : Application(), Configuration.Provider {
         backupNotifications.ensureChannel()
         budgetNotifications.ensureChannel()
         widgetUpdater.start()
+        applicationScope.launch {
+            runCatching { DefaultDataSeed.seedIfEmpty(centsortDatabase) }
+                .onFailure { Log.w("CentsortSeed", "default seed failed", it) }
+        }
         applicationScope.launch { silentUpdateCheck() }
         val isDebug = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         if (isDebug) {
