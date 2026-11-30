@@ -31,6 +31,8 @@ object ReceiptOcrParser {
     private val DATE_YMD_PATTERN = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})")
     private val TOTAL_KEYWORDS = listOf("ИТОГ", "ВСЕГО", "СУММА", "ИТОГО", "ОПЛАТЕ")
     private val PAYMENT_KEYWORDS = listOf("НАЛИЧН", "КАРТ", "БЕЗНАЛ", "СДАЧ", "ПОЛУЧ", "ОПЛАТ")
+    /** Маркеры строк оплаты/сдачи — их суммы не являются итогом чека. */
+    private val TOTAL_EXCLUDE_KEYWORDS = listOf("НАЛИЧН", "СДАЧ", "ПОЛУЧ", "БЕЗНАЛ", "КАРТ")
     private val SELLER_KEYWORDS = listOf("ООО", "ИП", "АО", "ПАО", "ЗАО", "ОАО", "ИП ")
     private val TOKEN_SPLIT = Regex("[^A-ZА-Я0-9]+")
 
@@ -64,24 +66,31 @@ object ReceiptOcrParser {
             }
         }
         // 2. Строки со знаком '=' или '₽'/'RUB' — типичный маркер итога
+        //    (строки оплаты/сдачи исключаем: их суммы часто больше итога)
         for (line in lines.asReversed()) {
             val upper = line.uppercase()
+            if (TOTAL_EXCLUDE_KEYWORDS.any { upper.contains(it) }) continue
             if (upper.contains('=') || upper.contains('₽') || upper.contains("RUB")) {
                 val amount = lastMoneyOnLine(line)
                 if (amount != null && amount > 0) return amount
             }
         }
-        // 3. Самая крупная сумма в нижней половине чека
+        // 3. Самая крупная сумма в нижней половине чека (без строк оплаты)
         val bottomStart = lines.size / 2
         var maxBottom: Long? = null
         for (i in bottomStart until lines.size) {
-            val lineMax = maxMoneyOnLine(lines[i]) ?: continue
+            val line = lines[i]
+            val upper = line.uppercase()
+            if (TOTAL_EXCLUDE_KEYWORDS.any { upper.contains(it) }) continue
+            val lineMax = maxMoneyOnLine(line) ?: continue
             if (maxBottom == null || lineMax > maxBottom) maxBottom = lineMax
         }
         if (maxBottom != null && maxBottom > 0) return maxBottom
         // 4. Fallback — максимальная валидная денежная сумма в тексте
         var max: Long? = null
         for (line in lines) {
+            val upper = line.uppercase()
+            if (TOTAL_EXCLUDE_KEYWORDS.any { upper.contains(it) }) continue
             val lineMax = maxMoneyOnLine(line) ?: continue
             if (max == null || lineMax > max) max = lineMax
         }
