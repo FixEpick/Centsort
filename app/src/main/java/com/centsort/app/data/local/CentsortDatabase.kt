@@ -9,6 +9,7 @@ import com.centsort.app.data.local.dao.BudgetDao
 import com.centsort.app.data.local.dao.CategoryDao
 import com.centsort.app.data.local.dao.LineItemDao
 import com.centsort.app.data.local.dao.ReceiptDao
+import com.centsort.app.data.local.dao.RecurringPaymentDao
 import com.centsort.app.data.local.dao.TransferDao
 import com.centsort.app.data.local.dao.TransactionDao
 import com.centsort.app.data.local.entity.AccountEntity
@@ -16,10 +17,11 @@ import com.centsort.app.data.local.entity.BudgetEntity
 import com.centsort.app.data.local.entity.CategoryEntity
 import com.centsort.app.data.local.entity.LineItemEntity
 import com.centsort.app.data.local.entity.ReceiptEntity
+import com.centsort.app.data.local.entity.RecurringPaymentEntity
 import com.centsort.app.data.local.entity.TransferEntity
 import com.centsort.app.data.local.entity.TransactionEntity
 
-const val DB_SCHEMA_VERSION = 2
+const val DB_SCHEMA_VERSION = 3
 
 @Database(
     entities = [
@@ -29,7 +31,8 @@ const val DB_SCHEMA_VERSION = 2
         LineItemEntity::class,
         BudgetEntity::class,
         AccountEntity::class,
-        TransferEntity::class
+        TransferEntity::class,
+        RecurringPaymentEntity::class
     ],
     version = DB_SCHEMA_VERSION,
     exportSchema = true
@@ -43,6 +46,7 @@ abstract class CentsortDatabase : androidx.room.RoomDatabase() {
     abstract fun budgetDao(): BudgetDao
     abstract fun accountDao(): AccountDao
     abstract fun transferDao(): TransferDao
+    abstract fun recurringPaymentDao(): RecurringPaymentDao
 
     companion object {
         const val DEFAULT_ACCOUNT_ID = "00000000-0000-0000-0000-000000000001"
@@ -137,6 +141,37 @@ abstract class CentsortDatabase : androidx.room.RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_type_dateEpochDay` ON `transactions` (`type`, `dateEpochDay`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_account_id` ON `transactions` (`account_id`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_account_id_dateEpochDay` ON `transactions` (`account_id`, `dateEpochDay`)")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recurring_payments` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `amount_kopecks` INTEGER NOT NULL,
+                        `account_id` TEXT NOT NULL,
+                        `category_id` TEXT NOT NULL,
+                        `note` TEXT,
+                        `frequency` TEXT NOT NULL,
+                        `day_of_month` INTEGER,
+                        `next_run_epoch_day` INTEGER NOT NULL,
+                        `auto_create` INTEGER NOT NULL,
+                        `is_active` INTEGER NOT NULL,
+                        `created_at` INTEGER NOT NULL,
+                        `updated_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`account_id`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`category_id`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_payments_is_active_next_run_epoch_day` ON `recurring_payments` (`is_active`, `next_run_epoch_day`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_payments_account_id` ON `recurring_payments` (`account_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_payments_category_id` ON `recurring_payments` (`category_id`)")
             }
         }
     }

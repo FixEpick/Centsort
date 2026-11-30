@@ -10,12 +10,14 @@ import com.centsort.app.data.local.entity.BudgetEntity
 import com.centsort.app.data.local.entity.CategoryEntity
 import com.centsort.app.data.local.entity.LineItemEntity
 import com.centsort.app.data.local.entity.ReceiptEntity
+import com.centsort.app.data.local.entity.RecurringPaymentEntity
 import com.centsort.app.data.local.entity.TransferEntity
 import com.centsort.app.data.local.entity.TransactionEntity
 import com.centsort.app.domain.model.AccountType
 import com.centsort.app.data.local.model.CategoryType
 import com.centsort.app.data.local.model.ReceiptSource
 import com.centsort.app.data.local.model.ReceiptStatus
+import com.centsort.app.data.local.model.RecurringFrequency
 import com.centsort.app.data.local.model.TransactionSource
 import com.centsort.app.data.local.model.TransactionType
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -103,6 +105,7 @@ class BackupImporter @Inject constructor(
         val budgets: List<BudgetEntity>,
         val accounts: List<AccountEntity>,
         val transfers: List<TransferEntity>,
+        val recurring: List<RecurringPaymentEntity>,
         val errors: List<ImportError>
     )
 
@@ -127,7 +130,7 @@ class BackupImporter @Inject constructor(
         val metaText = entries[BackupFormat.FILE_META]
             ?: throw ImportException.BadHeader(BackupFormat.FILE_META)
         val meta = parseMeta(metaText)
-        if (meta.schemaVersion !in 1..2) {
+        if (meta.schemaVersion !in 1..3) {
             throw ImportException.UnsupportedSchema(meta.schemaVersion)
         }
 
@@ -140,8 +143,9 @@ class BackupImporter @Inject constructor(
         val budgets = parseBudgets(entries[BackupFormat.FILE_BUDGETS], errors)
         val accounts = parseAccounts(entries[BackupFormat.FILE_ACCOUNTS], errors)
         val transfers = parseTransfers(entries[BackupFormat.FILE_TRANSFERS], errors)
+        val recurring = parseRecurring(entries[BackupFormat.FILE_RECURRING], errors)
 
-        return ParsedArchive(meta, categories, transactions, receipts, lineItems, budgets, accounts, transfers, errors)
+        return ParsedArchive(meta, categories, transactions, receipts, lineItems, budgets, accounts, transfers, recurring, errors)
     }
 
     private fun parseMeta(text: String): BackupMeta {
@@ -430,6 +434,42 @@ class BackupImporter @Inject constructor(
         return result
     }
 
+    private fun parseRecurring(
+        content: String?,
+        errors: MutableList<ImportError>
+    ): List<RecurringPaymentEntity> {
+        // Опциональный файл: старые бэкапы v1/v2 его не содержат
+        val rows = csvRows(BackupFormat.FILE_RECURRING, BackupFormat.HEADER_RECURRING, content, errors, optional = true)
+        val result = mutableListOf<RecurringPaymentEntity>()
+        rows.forEachIndexed { idx, cols ->
+            val line = idx + 2
+            try {
+                if (cols.size < 14) throw IllegalArgumentException("too few columns")
+                result.add(
+                    RecurringPaymentEntity(
+                        id = cols[0],
+                        title = cols[1],
+                        type = TransactionType.valueOf(cols[2]),
+                        amountKopecks = cols[3].toLong(),
+                        accountId = cols[4],
+                        categoryId = cols[5],
+                        note = cols[6].ifEmpty { null },
+                        frequency = RecurringFrequency.valueOf(cols[7]),
+                        dayOfMonth = cols[8].ifEmpty { null }?.toInt(),
+                        nextRunEpochDay = cols[9].toLong(),
+                        autoCreate = cols[10] == "1",
+                        isActive = cols[11] == "1",
+                        createdAt = cols[12].toLong(),
+                        updatedAt = cols[13].toLong()
+                    )
+                )
+            } catch (e: Exception) {
+                errors.add(ImportError(BackupFormat.FILE_RECURRING, line, e.message ?: "parse error"))
+            }
+        }
+        return result
+    }
+
     // ── Preview ──────────────────────────────────────────────────────
 
     private suspend fun buildPreview(archive: ParsedArchive): ImportPreview {
@@ -440,6 +480,7 @@ class BackupImporter @Inject constructor(
         val existingBudgetIds = db.budgetDao().getAll().map { it.id }.toSet()
         val existingAccountIds = db.accountDao().getAll().map { it.id }.toSet()
         val existingTransferIds = db.transferDao().getAll().map { it.id }.toSet()
+        val existingRecurringIds = db.recurringPaymentDao().getAll().map { it.id }.toSet()
 
         fun countTable(
             file: String,
@@ -460,7 +501,8 @@ class BackupImporter @Inject constructor(
             "line_items" to countTable(BackupFormat.FILE_LINE_ITEMS, archive.lineItems.size, existingLineItemIds, archive.lineItems.map { it.id }),
             "budgets" to countTable(BackupFormat.FILE_BUDGETS, archive.budgets.size, existingBudgetIds, archive.budgets.map { it.id }),
             "accounts" to countTable(BackupFormat.FILE_ACCOUNTS, archive.accounts.size, existingAccountIds, archive.accounts.map { it.id }),
-            "transfers" to countTable(BackupFormat.FILE_TRANSFERS, archive.transfers.size, existingTransferIds, archive.transfers.map { it.id })
+            "transfers" to countTable(BackupFormat.FILE_TRANSFERS, archive.transfers.size, existingTransferIds, archive.transfers.map { it.id }),
+            "recurring_payments" to countTable(BackupFormat.FILE_RECURRING, archive.recurring.size, existingRecurringIds, archive.recurring.map { it.id })
         )
 
         return ImportPreview(archive.meta, counts, archive.errors)
@@ -474,6 +516,7 @@ class BackupImporter @Inject constructor(
         db.receiptDao().deleteAll()
         db.budgetDao().deleteAll()
         db.transferDao().deleteAll()
+        db.recurringPaymentDao().deleteAll()
         db.accountDao().deleteAll()
         db.categoryDao().deleteAll()
 
@@ -490,6 +533,9 @@ class BackupImporter @Inject constructor(
         if (archive.transfers.isNotEmpty()) {
             db.transferDao().insertAll(archive.transfers)
         }
+        if (archive.recurring.isNotEmpty()) {
+            db.recurringPaymentDao().insertAll(archive.recurring)
+        }
 
         return ImportResult(
             inserted = mapOf(
@@ -499,7 +545,8 @@ class BackupImporter @Inject constructor(
                 "line_items" to archive.lineItems.size,
                 "budgets" to archive.budgets.size,
                 "accounts" to archive.accounts.size,
-                "transfers" to archive.transfers.size
+                "transfers" to archive.transfers.size,
+                "recurring_payments" to archive.recurring.size
             ),
             skipped = emptyMap(),
             errors = archive.errors,
@@ -511,11 +558,13 @@ class BackupImporter @Inject constructor(
         val errors = archive.errors.toMutableList()
         val inserted = mutableMapOf(
             "categories" to 0, "transactions" to 0, "receipts" to 0,
-            "line_items" to 0, "budgets" to 0, "accounts" to 0, "transfers" to 0
+            "line_items" to 0, "budgets" to 0, "accounts" to 0, "transfers" to 0,
+            "recurring_payments" to 0
         )
         val skipped = mutableMapOf(
             "categories" to 0, "transactions" to 0, "receipts" to 0,
-            "line_items" to 0, "budgets" to 0, "accounts" to 0, "transfers" to 0
+            "line_items" to 0, "budgets" to 0, "accounts" to 0, "transfers" to 0,
+            "recurring_payments" to 0
         )
 
         // Accounts
@@ -658,6 +707,33 @@ class BackupImporter @Inject constructor(
         if (transfersToInsert.isNotEmpty()) {
             db.transferDao().insertAll(transfersToInsert)
             inserted["transfers"] = transfersToInsert.size
+        }
+
+        // Recurring payments: дедуп по id, ремаппинг category/account
+        val existingRecurringIds = db.recurringPaymentDao().getAll().map { it.id }.toSet()
+        val recurringToInsert = mutableListOf<RecurringPaymentEntity>()
+        archive.recurring.forEach { r ->
+            if (r.id in existingRecurringIds) {
+                skipped["recurring_payments"] = skipped.getValue("recurring_payments") + 1
+            } else {
+                val newCatId = remapCategoryId(r.categoryId)
+                val validAccId = if (db.accountDao().getById(r.accountId) != null) {
+                    r.accountId
+                } else {
+                    CentsortDatabase.DEFAULT_ACCOUNT_ID
+                }
+                if (categoryExists(newCatId)) {
+                    recurringToInsert.add(r.copy(categoryId = newCatId!!, accountId = validAccId))
+                } else {
+                    errors.add(
+                        ImportError(BackupFormat.FILE_RECURRING, 0, "unknown category")
+                    )
+                }
+            }
+        }
+        if (recurringToInsert.isNotEmpty()) {
+            db.recurringPaymentDao().insertAll(recurringToInsert)
+            inserted["recurring_payments"] = recurringToInsert.size
         }
 
         return ImportResult(inserted, skipped, errors, createdCategories)

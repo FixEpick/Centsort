@@ -30,6 +30,7 @@ fun UpdateDialog(
 ) {
     val progress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val permissionRequired by viewModel.permissionRequired.collectAsStateWithLifecycle()
+    val downloadError by viewModel.downloadError.collectAsStateWithLifecycle()
     val p = progress
     val downloading = p != null && p >= 0
     val failed = p == -1
@@ -71,6 +72,13 @@ fun UpdateDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
+                    downloadError?.let { detail ->
+                        Text(
+                            text = detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 if (permissionRequired) {
                     Text(

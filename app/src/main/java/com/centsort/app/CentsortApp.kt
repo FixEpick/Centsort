@@ -11,10 +11,12 @@ import com.centsort.app.data.local.seed.DebugSeed
 import com.centsort.app.data.local.seed.DefaultDataSeed
 import com.centsort.app.notifications.BackupNotifications
 import com.centsort.app.notifications.BudgetNotifications
+import com.centsort.app.notifications.RecurringNotifications
 import com.centsort.app.update.GitHubUpdateManager
 import com.centsort.app.update.UpdateBus
 import com.centsort.app.update.UpdateCheckResult
 import com.centsort.app.widget.WidgetUpdater
+import com.centsort.app.work.RecurringWorkScheduler
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +38,12 @@ class CentsortApp : Application(), Configuration.Provider {
 
     @Inject
     lateinit var budgetNotifications: BudgetNotifications
+
+    @Inject
+    lateinit var recurringNotifications: RecurringNotifications
+
+    @Inject
+    lateinit var recurringWorkScheduler: RecurringWorkScheduler
 
     @Inject
     lateinit var widgetUpdater: WidgetUpdater
@@ -90,6 +98,8 @@ class CentsortApp : Application(), Configuration.Provider {
         }
         backupNotifications.ensureChannel()
         budgetNotifications.ensureChannel()
+        recurringNotifications.ensureChannel()
+        recurringWorkScheduler.ensureScheduled()
         widgetUpdater.start()
         applicationScope.launch {
             runCatching { DefaultDataSeed.seedIfEmpty(centsortDatabase) }

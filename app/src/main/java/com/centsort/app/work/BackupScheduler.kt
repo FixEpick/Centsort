@@ -52,6 +52,10 @@ class BackupScheduler @Inject constructor(
         )
     }
 
+    /** Поток WorkInfo ручного бэкапа («Сделать бэкап сейчас») для статуса в UI. */
+    fun observeManualBackup() =
+        workManager.getWorkInfosForUniqueWorkFlow(WORK_NAME_ONCE)
+
     companion object {
         private const val WORK_NAME = "auto_backup"
         private const val WORK_NAME_ONCE = "backup_now"

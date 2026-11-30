@@ -8,8 +8,10 @@ import com.centsort.app.data.datastore.SettingsDataStore
 import com.centsort.app.data.local.CentsortDatabase
 import com.centsort.app.data.local.entity.AccountEntity
 import com.centsort.app.data.local.entity.CategoryEntity
+import com.centsort.app.data.local.entity.RecurringPaymentEntity
 import com.centsort.app.data.local.entity.TransactionEntity
 import com.centsort.app.data.local.model.CategoryType
+import com.centsort.app.data.local.model.RecurringFrequency
 import com.centsort.app.data.local.model.TransactionSource
 import com.centsort.app.data.local.model.TransactionType
 import com.centsort.app.domain.model.AccountType
@@ -163,7 +165,7 @@ class BackupRoundTripTest {
         assertTrue(categoriesCsv.contains(';'))
 
         val meta = entries.getValue(BackupFormat.FILE_META)
-        assertTrue(meta.contains("\"schema_version\":2"))
+        assertTrue(meta.contains("\"schema_version\":3"))
     }
 
     @Test
@@ -269,6 +271,78 @@ class BackupRoundTripTest {
         assertTrue(result.isSuccess)
         assertTrue(result.getOrThrow().errors.isNotEmpty())
         // валидная строка всё равно импортирована
+        assertEquals(1, db.transactionDao().getAll().size)
+    }
+
+    @Test
+    fun `recurring payments survive export-import round trip`() = runBlocking {
+        seedSourceData(db)
+        val now = System.currentTimeMillis()
+        db.recurringPaymentDao().insert(
+            RecurringPaymentEntity(
+                id = "rp-1", title = "Rent", type = TransactionType.EXPENSE,
+                amountKopecks = 500_000L,
+                accountId = CentsortDatabase.DEFAULT_ACCOUNT_ID,
+                categoryId = "cat-1", note = null,
+                frequency = RecurringFrequency.MONTHLY, dayOfMonth = 31,
+                nextRunEpochDay = LocalDate.now().toEpochDay(),
+                autoCreate = true, isActive = true,
+                createdAt = now, updatedAt = now
+            )
+        )
+
+        val uri = Uri.parse("content://test/backup-recurring.zip")
+        val baos = ByteArrayOutputStream()
+        shadowOf(context.contentResolver).registerOutputStream(uri, baos)
+        assertTrue(exporter.exportTo(uri).isSuccess)
+
+        val entries = readZip(baos.toByteArray())
+        assertNotNull(entries[BackupFormat.FILE_RECURRING])
+        assertTrue(entries.getValue(BackupFormat.FILE_META).contains("\"schema_version\":3"))
+
+        val db2 = newDb()
+        try {
+            val importer2 = BackupImporter(db2, dataStore, context)
+            shadowOf(context.contentResolver).registerInputStream(
+                uri, ByteArrayInputStream(baos.toByteArray())
+            )
+            val result = importer2.apply(uri, ImportMode.REPLACE)
+            assertTrue(result.isSuccess)
+            val recurring = db2.recurringPaymentDao().getAll()
+            assertEquals(1, recurring.size)
+            assertEquals("Rent", recurring[0].title)
+            assertEquals(31, recurring[0].dayOfMonth)
+            assertEquals(RecurringFrequency.MONTHLY, recurring[0].frequency)
+        } finally {
+            db2.close()
+        }
+    }
+
+    @Test
+    fun `v2 backup without recurring file imports cleanly`() = runBlocking {
+        // Бэкап старого формата: meta schema_version=2, нет recurring_payments.csv
+        val archive = mapOf(
+            BackupFormat.FILE_META to metaJson(),
+            BackupFormat.FILE_CATEGORIES to csv(
+                BackupFormat.HEADER_CATEGORIES,
+                listOf("cat-1", "Food", "EXPENSE", "cart", "123", "0", "0", "0", "1", "1")
+            ),
+            BackupFormat.FILE_TRANSACTIONS to csv(
+                BackupFormat.HEADER_TRANSACTIONS,
+                listOf(
+                    "tx1", "EXPENSE", "5000", "cat-1", "20000", "",
+                    "MANUAL", "", CentsortDatabase.DEFAULT_ACCOUNT_ID, "1", "1"
+                )
+            )
+        )
+        val uri = Uri.parse("content://test/backup-v2.zip")
+        shadowOf(context.contentResolver).registerInputStream(
+            uri, ByteArrayInputStream(zipBytes(archive))
+        )
+
+        val result = importer.apply(uri, ImportMode.MERGE)
+        assertTrue(result.isSuccess)
+        assertEquals(0, db.recurringPaymentDao().getAll().size)
         assertEquals(1, db.transactionDao().getAll().size)
     }
 }

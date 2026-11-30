@@ -33,6 +33,10 @@ class UpdateViewModel @Inject constructor(
     private val _downloadProgress = MutableStateFlow<Int?>(null)
     val downloadProgress: StateFlow<Int?> = _downloadProgress.asStateFlow()
 
+    /** Детали ошибки загрузки (HTTP-код, таймаут и т.п.) для показа в диалоге. */
+    private val _downloadError = MutableStateFlow<String?>(null)
+    val downloadError: StateFlow<String?> = _downloadError.asStateFlow()
+
     private val _permissionRequired = MutableStateFlow(false)
     val permissionRequired: StateFlow<Boolean> = _permissionRequired.asStateFlow()
 
@@ -71,6 +75,7 @@ class UpdateViewModel @Inject constructor(
         }
         _permissionRequired.value = false
         _downloadProgress.value = 0
+        _downloadError.value = null
         viewModelScope.launch {
             try {
                 manager.downloadApk(update.apkUrl).collect { percent ->
@@ -81,8 +86,9 @@ class UpdateViewModel @Inject constructor(
                 } else {
                     manager.openInstallPermissionSettings()
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 _downloadProgress.value = -1
+                _downloadError.value = e.message
             }
         }
     }
@@ -90,6 +96,7 @@ class UpdateViewModel @Inject constructor(
     fun dismiss() {
         bus.dismiss()
         _downloadProgress.value = null
+        _downloadError.value = null
         _permissionRequired.value = false
     }
 }

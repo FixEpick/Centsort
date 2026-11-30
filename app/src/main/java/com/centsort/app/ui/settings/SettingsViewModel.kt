@@ -9,6 +9,7 @@ import com.centsort.app.data.backup.BackupImporter
 import com.centsort.app.data.backup.ImportMode
 import com.centsort.app.data.datastore.SettingsDataStore
 import com.centsort.app.domain.model.BackupFrequency
+import androidx.work.WorkInfo
 import com.centsort.app.work.BackupScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,9 @@ class SettingsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState
 
+    /** true после «Сделать бэкап сейчас» — реагируем только на свежий WorkInfo. */
+    private var manualBackupPending = false
+
     init {
         viewModelScope.launch {
             dataStore.backupSettings.collect { settings ->
@@ -38,6 +42,28 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             dataStore.userPreferences.collect { prefs ->
                 _uiState.update { it.copy(userPrefs = prefs) }
+            }
+        }
+        viewModelScope.launch {
+            scheduler.observeManualBackup().collect { workInfos ->
+                if (!manualBackupPending) return@collect
+                val latest = workInfos.maxByOrNull { it.runAttemptCount }
+                    ?: return@collect
+                when (latest.state) {
+                    WorkInfo.State.SUCCEEDED -> {
+                        manualBackupPending = false
+                        _uiState.update {
+                            it.copy(resultMessage = R.string.settings_backup_done)
+                        }
+                    }
+                    WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
+                        manualBackupPending = false
+                        _uiState.update {
+                            it.copy(resultMessage = R.string.settings_backup_failed)
+                        }
+                    }
+                    else -> Unit
+                }
             }
         }
     }
@@ -135,6 +161,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onBackupNow() {
+        manualBackupPending = true
         scheduler.triggerNow()
         _uiState.update { it.copy(resultMessage = R.string.settings_backup_now_started) }
     }

@@ -12,8 +12,14 @@ data class BatchItem(
     val selected: Boolean,
     val categoryId: String?,
     val suggestedNewCategoryName: String?,
-    val isDuplicate: Boolean
-)
+    val isDuplicate: Boolean,
+    /** Отображаемое/отредактированное имя контрагента (null → operation.merchant). */
+    val merchantName: String? = null
+) {
+    /** Подпись для заметки транзакции: правка пользователя или нормализованное имя. */
+    val displayMerchant: String?
+        get() = merchantName ?: operation.merchant
+}
 
 data class BatchImportUiState(
     val items: List<BatchItem> = emptyList(),

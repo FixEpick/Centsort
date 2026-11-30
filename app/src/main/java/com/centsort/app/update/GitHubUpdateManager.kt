@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.centsort.app.BuildConfig
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -26,9 +27,12 @@ class GitHubUpdateManager @Inject constructor(
         const val GITHUB_REPO = "FixEpick/Centsort"
         private const val API_URL =
             "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
-        private const val TIMEOUT_MS = 10_000
+        private const val CONNECT_TIMEOUT_MS = 30_000
+        private const val READ_TIMEOUT_MS = 5 * 60_000
         private const val APK_FILE_NAME = "centsort-update.apk"
+        private const val APK_PART_SUFFIX = ".part"
         private const val APK_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+        private const val TAG = "GitHubUpdate"
     }
 
     val isRepoConfigured: Boolean
@@ -37,8 +41,9 @@ class GitHubUpdateManager @Inject constructor(
     suspend fun checkForUpdates(): UpdateCheckResult = withContext(Dispatchers.IO) {
         try {
             val connection = URL(API_URL).openConnection() as HttpURLConnection
-            connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.instanceFollowRedirects = true
             connection.setRequestProperty("Accept", "application/vnd.github+json")
             connection.setRequestProperty("User-Agent", "Centsort-Android")
             connection.requestMethod = "GET"
@@ -50,7 +55,10 @@ class GitHubUpdateManager @Inject constructor(
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             connection.disconnect()
 
-            val release = parseGitHubRelease(body) ?: return@withContext UpdateCheckResult.CheckFailed
+            val release = parseGitHubRelease(
+                body,
+                Build.SUPPORTED_ABIS.toList()
+            ) ?: return@withContext UpdateCheckResult.CheckFailed
             val apkUrl = release.apkUrl ?: return@withContext UpdateCheckResult.UpToDate
             if (!isNewerVersion(release.version, BuildConfig.VERSION_NAME)) {
                 return@withContext UpdateCheckResult.UpToDate
@@ -60,23 +68,42 @@ class GitHubUpdateManager @Inject constructor(
                 changelog = release.changelog.ifBlank { release.name },
                 apkUrl = apkUrl
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(TAG, "checkForUpdates failed", e)
             UpdateCheckResult.CheckFailed
         }
     }
 
-    /** Скачивает APK в cacheDir/updates/, эмитит прогресс 0..100. */
+    /**
+     * Скачивает APK в cacheDir/updates/ потоково (буфер 64 КБ),
+     * эмитит прогресс 0..100. Пишет во временный *.part и переименовывает
+     * в целевой файл только после полной загрузки.
+     */
     fun downloadApk(apkUrl: String): Flow<Int> = flow {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(dir, APK_FILE_NAME)
+        val part = File(dir, APK_FILE_NAME + APK_PART_SUFFIX)
+        part.delete()
         try {
+            // Проверка свободного места: APK ~95 МБ + запас
+            val required = 256L * 1024 * 1024
+            if (dir.usableSpace < required) {
+                throw java.io.IOException("not enough free space")
+            }
+
             val connection = URL(apkUrl).openConnection() as HttpURLConnection
-            connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.instanceFollowRedirects = true
             connection.setRequestProperty("User-Agent", "Centsort-Android")
+            val code = connection.responseCode
+            if (code != HttpURLConnection.HTTP_OK) {
+                connection.disconnect()
+                throw java.io.IOException("HTTP $code")
+            }
             val total = connection.contentLengthLong.coerceAtLeast(0L)
             connection.inputStream.use { input ->
-                target.outputStream().use { output ->
+                part.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var read: Int
                     var downloaded = 0L
@@ -93,12 +120,24 @@ class GitHubUpdateManager @Inject constructor(
                         }
                     }
                     output.flush()
+                    // Контроль целостности: Content-Length известен — сверяем
+                    if (total > 0 && downloaded != total) {
+                        throw java.io.IOException(
+                            "incomplete download: $downloaded/$total bytes"
+                        )
+                    }
                 }
             }
             connection.disconnect()
+            if (!part.renameTo(target)) {
+                part.copyTo(target, overwrite = true)
+                part.delete()
+            }
             emit(100)
         } catch (e: Exception) {
+            part.delete()
             target.delete()
+            Log.e(TAG, "downloadApk failed: ${e.message}", e)
             throw e
         }
     }
@@ -134,7 +173,10 @@ class GitHubUpdateManager @Inject constructor(
 
     fun installDownloadedApk() {
         val file = downloadedApkFile()
-        if (!file.exists()) return
+        if (!file.exists() || file.length() == 0L) {
+            Log.e(TAG, "installDownloadedApk: apk missing or empty")
+            return
+        }
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
@@ -143,6 +185,7 @@ class GitHubUpdateManager @Inject constructor(
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)

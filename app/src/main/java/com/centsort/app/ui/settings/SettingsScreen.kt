@@ -52,6 +52,7 @@ import java.time.LocalDate
 fun SettingsScreen(
     onAboutClick: () -> Unit = {},
     onAccountsClick: () -> Unit = {},
+    onRecurringClick: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     appearanceViewModel: AppearanceViewModel = hiltViewModel()
 ) {
@@ -127,6 +128,16 @@ fun SettingsScreen(
                 ) {
                     androidx.compose.material3.OutlinedButton(onClick = onAccountsClick) {
                         Text(stringResource(R.string.settings_accounts_title))
+                    }
+                }
+            }
+            item {
+                SettingsRow(
+                    title = stringResource(R.string.recurring_title),
+                    subtitle = stringResource(R.string.recurring_settings_subtitle)
+                ) {
+                    androidx.compose.material3.OutlinedButton(onClick = onRecurringClick) {
+                        Text(stringResource(R.string.recurring_title))
                     }
                 }
             }

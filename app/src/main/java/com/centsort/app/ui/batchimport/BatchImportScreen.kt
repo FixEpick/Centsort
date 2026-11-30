@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -21,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -150,6 +152,7 @@ fun BatchImportScreen(
                             }
                         ].orEmpty(),
                         onToggle = { viewModel.onToggle(index) },
+                        onMerchantChange = { viewModel.onMerchantChange(index, it) },
                         onCategoryChange = { viewModel.onCategoryChange(index, it) },
                         onCreateCategory = { viewModel.createCategoryForItem(index) },
                         onCreateNamedCategory = {
@@ -211,12 +214,14 @@ private fun BatchItemRow(
     item: BatchItem,
     categories: List<com.centsort.app.domain.model.Category>,
     onToggle: () -> Unit,
+    onMerchantChange: (String) -> Unit,
     onCategoryChange: (String) -> Unit,
     onCreateCategory: () -> Unit,
     onCreateNamedCategory: (String) -> Unit
 ) {
     var catExpanded by remember { mutableStateOf(false) }
     var showNewCategoryDialog by remember { mutableStateOf(false) }
+    var showMerchantDialog by remember { mutableStateOf(false) }
     val selectedCategory = categories.firstOrNull { it.id == item.categoryId }
     val op = item.operation
 
@@ -225,11 +230,21 @@ private fun BatchItemRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = item.selected, onCheckedChange = { onToggle() })
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.operation.merchant
-                            ?: stringResource(R.string.batch_import_unknown_merchant),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = item.displayMerchant
+                                ?: stringResource(R.string.batch_import_unknown_merchant),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        IconButton(onClick = { showMerchantDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = stringResource(R.string.batch_import_edit_merchant),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Text(
                         text = stringResource(
                             R.string.batch_import_item_meta,
@@ -320,6 +335,17 @@ private fun BatchItemRow(
         }
     }
 
+    if (showMerchantDialog) {
+        MerchantEditDialog(
+            initialName = item.displayMerchant.orEmpty(),
+            onDismiss = { showMerchantDialog = false },
+            onConfirm = { name ->
+                onMerchantChange(name)
+                showMerchantDialog = false
+            }
+        )
+    }
+
     if (showNewCategoryDialog) {
         com.centsort.app.ui.categories.components.NewCategoryDialog(
             existingNamesLower = categories.map { it.name.lowercase() }.toSet(),
@@ -330,4 +356,40 @@ private fun BatchItemRow(
             }
         )
     }
+}
+
+@Composable
+private fun MerchantEditDialog(
+    initialName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var name by remember { mutableStateOf(initialName) }
+    val trimmed = name.trim()
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.batch_import_edit_merchant)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.batch_import_merchant_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(trimmed) },
+                enabled = trimmed.isNotEmpty()
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
 }

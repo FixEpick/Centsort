@@ -27,10 +27,14 @@ description: Полный цикл выпуска новой версии Centso
 .\gradlew.bat assembleRelease
 ```
 
-- [ ] APK существует: `app\build\outputs\apk\release\app-release.apk`.
-- [ ] Подпись валидна — `apksigner verify --print-certs`:
+- [ ] APK Splits по ABI (`splits.abi` в `build.gradle.kts`): релиз содержит **три** APK в `app\build\outputs\apk\release\`:
+  - `app-arm64-v8a-release.apk` — современные телефоны/планшеты;
+  - `app-armeabi-v7a-release.apk` — старые 32-битные устройства;
+  - `app-x86_64-release.apk` — эмуляторы на ПК.
+  Универсального `app-release.apk` **нет** (`isUniversalApk = false`) — это нормально.
+- [ ] Подпись валидна для **каждого** APK — `apksigner verify --print-certs`:
   ```powershell
-  & "$env:LOCALAPPDATA\Android\Sdk\build-tools\<ver>\apksigner.bat" verify --print-certs app\build\outputs\apk\release\app-release.apk
+  & "$env:LOCALAPPDATA\Android\Sdk\build-tools\<ver>\apksigner.bat" verify --print-certs app\build\outputs\apk\release\app-arm64-v8a-release.apk
   ```
   SHA-256 сертификата **обязан** совпадать с `90a5584ea17e9b04fddc5714eeec370e30b884d18b3a69ef7b601a7c927fed36` — иначе обновление поверх установленного приложения не установится.
 - [ ] `app\build\outputs\mapping\release\missing_rules.txt` отсутствует (иначе R8 вырезал нужные классы — см. `/release-check`).
@@ -43,15 +47,35 @@ git commit -m "release: vX.Y.Z"
 git push origin main
 ```
 
-Создать релиз (нужен `gh` CLI или GitHub API token):
+Создать релиз (нужен `gh` CLI или GitHub API token). **Все три split-APK прикрепляются как assets** — `GitHubUpdateManager` сам выбирает файл под `Build.SUPPORTED_ABIS` устройства (fallback — универсальный `app-release.apk`, если он есть в релизе).
 
 ```powershell
-gh release create vX.Y.Z app\build\outputs\apk\release\app-release.apk --title "Centsort vX.Y.Z" --notes "<краткое описание изменений>"
+gh release create vX.Y.Z `
+  app\build\outputs\apk\release\app-arm64-v8a-release.apk `
+  app\build\outputs\apk\release\app-armeabi-v7a-release.apk `
+  app\build\outputs\apk\release\app-x86_64-release.apk `
+  --title "Centsort vX.Y.Z" --notes-file release-notes.md
 ```
 
 - [ ] Тег `vX.Y.Z` (с префиксом `v` — `GitHubUpdateManager` очищает его при сравнении версий).
-- [ ] `app-release.apk` прикреплён как asset — именно по `.apk` в `assets[].browser_download_url` приложение определяет наличие обновления и скачивает его.
-- [ ] Без `gh`: создать релиз через API `POST /repos/FixEpick/Centsort/releases`, затем загрузить asset `POST https://uploads.github.com/repos/FixEpick/Centsort/releases/{id}/assets?name=app-release.apk` с `Content-Type: application/vnd.android.package-archive`.
+- [ ] Все `.apk` прикреплены как assets — приложение определяет наличие обновления по `.apk` в `assets[].browser_download_url` и скачивает файл, подходящий под ABI устройства.
+- [ ] Без `gh`: создать релиз через API `POST /repos/FixEpick/Centsort/releases`, затем загрузить каждый asset `POST https://uploads.github.com/repos/FixEpick/Centsort/releases/{id}/assets?name=<file>.apk` с `Content-Type: application/vnd.android.package-archive`.
+
+### Кодировка описания релиза (ОБЯЗАТЕЛЬНО)
+
+**Никогда** не передавать русский текст через строковые аргументы (`--notes "..."`) — PowerShell в Windows ломает кириллицу в `??????`. Описание формируется файлом строго в **UTF-8 без BOM**:
+
+```powershell
+$notes = @'
+<текст описания на русском>
+'@
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText("$PWD\release-notes.md", $notes, $utf8NoBom)
+# затем --notes-file release-notes.md  (или --data-binary @payload.json для API)
+Remove-Item release-notes.md
+```
+
+Для GitHub API тело запроса тоже писать в файл UTF-8 без BOM (`{"body": "..."}` через `ConvertTo-Json`) и передавать `curl.exe --data-binary "@file.json"`. После публикации временные файлы удалить.
 
 ## Шаг 5. Финальный отчёт
 
@@ -65,4 +89,4 @@ gh release create vX.Y.Z app\build\outputs\apk\release\app-release.apk --title "
 
 - Никогда не коммитить `local.properties`, `app/centsort-release.jks`, пароли.
 - Резервная копия ключа: `C:\Users\vadim\Desktop\centsort-release-backup\` (jks + credentials.txt).
-- APK в релизе должен быть именно `app-release.apk` (подписанный релизным ключом, не debug).
+- APK в релизе — подписанные релизным ключом split-файлы `app-<abi>-release.apk` (не debug). Имена файлов важны: `GitHubUpdateManager` матчит ABI из имени ассета.

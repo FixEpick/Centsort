@@ -42,8 +42,15 @@ private fun parseVersion(raw: String): IntArray? {
     return intArrayOf(nums[0], nums[1], nums[2])
 }
 
-/** Парсит JSON ответа GitHub Releases/latest. Возвращает null при невалидном JSON. */
-internal fun parseGitHubRelease(json: String): ParsedRelease? {
+/**
+ * Парсит JSON ответа GitHub Releases/latest. Возвращает null при невалидном JSON.
+ * [preferredAbis] — `Build.SUPPORTED_ABIS` устройства: из нескольких .apk-ассетов
+ * релиза (ABI splits) выбирается подходящий под устройство.
+ */
+internal fun parseGitHubRelease(
+    json: String,
+    preferredAbis: List<String> = emptyList()
+): ParsedRelease? {
     return try {
         val root = JSONObject(json)
         val tag = root.optString("tag_name", "")
@@ -51,21 +58,43 @@ internal fun parseGitHubRelease(json: String): ParsedRelease? {
         if (version.isBlank()) return null
         val name = root.optString("name", "")
         val changelog = root.optString("body", "")
-        var apkUrl: String? = null
+        val apkAssets = mutableListOf<Pair<String, String>>()
         val assets = root.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
                 val assetName = asset.optString("name", "")
                 if (assetName.endsWith(".apk", ignoreCase = true)) {
-                    apkUrl = asset.optString("browser_download_url", "")
-                        .takeIf { it.isNotBlank() }
-                    if (apkUrl != null) break
+                    val url = asset.optString("browser_download_url", "")
+                    if (url.isNotBlank()) apkAssets.add(assetName to url)
                 }
             }
         }
+        val apkUrl = selectApkAsset(apkAssets, preferredAbis)
         ParsedRelease(version = version, name = name, changelog = changelog, apkUrl = apkUrl)
     } catch (_: Exception) {
         null
     }
+}
+
+/**
+ * Выбор APK-ассета под устройство:
+ * 1) имя файла содержит поддерживаемый ABI (`app-arm64-v8a-release.apk`);
+ * 2) универсальный APK (`app-release.apk` / `universal`);
+ * 3) первый найденный .apk (крайний fallback).
+ */
+private fun selectApkAsset(
+    assets: List<Pair<String, String>>,
+    preferredAbis: List<String>
+): String? {
+    if (assets.isEmpty()) return null
+    for (abi in preferredAbis) {
+        assets.firstOrNull { it.first.contains(abi, ignoreCase = true) }
+            ?.let { return it.second }
+    }
+    assets.firstOrNull {
+        it.first.equals("app-release.apk", ignoreCase = true) ||
+            it.first.contains("universal", ignoreCase = true)
+    }?.let { return it.second }
+    return assets.first().second
 }

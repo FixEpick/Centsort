@@ -15,3 +15,4 @@ globs:
 - Можешь редактировать `AndroidManifest.xml` и Gradle-файлы при необходимости. Перед завершением задачи проверяй сборку командой `.\gradlew.bat compileDebugKotlin`.
 - Для управления эмулятором и проверки логов используй `$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe` (так как `adb` не в системном `PATH`).
 - После крупных изменений UI или фоновой логики проверяй установку и запуск на эмуляторе (`.\gradlew.bat installDebug` + запуск `com.centsort.app/.MainActivity` + проверка `adb logcat -d` на отсутствие `FATAL EXCEPTION`).
+- Релизы: `assembleRelease` собирает ABI-splits (`app-arm64-v8a-release.apk`, `app-armeabi-v7a-release.apk`, `app-x86_64-release.apk`) — в GitHub Release прикреплять все три. Описание релиза с кириллицей формировать только файлом UTF-8 без BOM (`[System.IO.File]::WriteAllText(..., [System.Text.UTF8Encoding]::new($false))`) и передавать через `--notes-file` / `--data-binary @file` — никогда не через строковые аргументы PowerShell.

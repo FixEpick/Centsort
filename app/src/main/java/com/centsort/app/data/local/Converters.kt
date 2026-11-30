@@ -4,6 +4,7 @@ import androidx.room.TypeConverter
 import com.centsort.app.data.local.model.CategoryType
 import com.centsort.app.data.local.model.ReceiptSource
 import com.centsort.app.data.local.model.ReceiptStatus
+import com.centsort.app.data.local.model.RecurringFrequency
 import com.centsort.app.data.local.model.TransactionSource
 import com.centsort.app.data.local.model.TransactionType
 
@@ -37,4 +38,10 @@ class Converters {
 
     @TypeConverter
     fun stringToReceiptStatus(value: String): ReceiptStatus = ReceiptStatus.valueOf(value)
+
+    @TypeConverter
+    fun recurringFrequencyToString(value: RecurringFrequency): String = value.name
+
+    @TypeConverter
+    fun stringToRecurringFrequency(value: String): RecurringFrequency = RecurringFrequency.valueOf(value)
 }

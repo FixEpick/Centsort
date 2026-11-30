@@ -44,7 +44,7 @@ object DatabaseModule {
             .openHelperFactory(factory)
             .setQueryExecutor(dbExecutor)
             .setTransactionExecutor(dbExecutor)
-            .addMigrations(CentsortDatabase.MIGRATION_1_2)
+            .addMigrations(CentsortDatabase.MIGRATION_1_2, CentsortDatabase.MIGRATION_2_3)
             .build()
     }
 }

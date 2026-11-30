@@ -17,6 +17,7 @@ import com.centsort.app.ui.budgets.BudgetsScreen
 import com.centsort.app.ui.categories.CategoriesScreen
 import com.centsort.app.ui.home.HomeScreen
 import com.centsort.app.ui.receipt.draft.DraftReceiptScreen
+import com.centsort.app.ui.recurring.RecurringPaymentsScreen
 import com.centsort.app.ui.scanner.ScannerScreen
 import com.centsort.app.ui.settings.AboutScreen
 import com.centsort.app.ui.settings.SettingsScreen
@@ -55,7 +56,8 @@ fun CentsortNavHost(
         composable(BottomNavItem.SETTINGS.route) {
             SettingsScreen(
                 onAboutClick = { navController.navigate("about") },
-                onAccountsClick = { navController.navigate("accounts") }
+                onAccountsClick = { navController.navigate("accounts") },
+                onRecurringClick = { navController.navigate("recurring") }
             )
         }
         composable("about") {
@@ -63,6 +65,9 @@ fun CentsortNavHost(
         }
         composable("accounts") {
             AccountsScreen(onBack = { navController.popBackStack() })
+        }
+        composable("recurring") {
+            RecurringPaymentsScreen(onBack = { navController.popBackStack() })
         }
         composable("transfer") {
             TransferScreen(onBack = { navController.popBackStack() })

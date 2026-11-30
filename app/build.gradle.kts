@@ -32,8 +32,8 @@ android {
         applicationId = "com.centsort.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -59,6 +59,29 @@ android {
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
             proguardFiles("proguard-rules.pro")
+        }
+    }
+
+    // APK Splits по ABI: lib/ — ~80% размера APK (4 ABI × ML Kit + SQLCipher).
+    // Телефоны → arm64-v8a, старые устройства → armeabi-v7a, эмуляторы ПК → x86_64.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Сжатие .so внутри APK (extractNativeLibs=false, выравнивание страниц —
+            // AGP делает автоматически). minSdk 26 — безопасно, экономит ~30+ МБ.
+            useLegacyPackaging = false
+        }
+        resources {
+            // BouncyCastle PQC-ресурсы (~4 МБ сжатых) не нужны PDFBox — только классика.
+            excludes += "org/bouncycastle/pqc/**"
         }
     }
     compileOptions {

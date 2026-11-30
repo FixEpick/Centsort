@@ -3,8 +3,14 @@ package com.centsort.app.ui.receipt.draft
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.centsort.app.data.local.CentsortDatabase
+import com.centsort.app.data.local.entity.RecurringPaymentEntity
 import com.centsort.app.data.local.model.CategoryType
 import com.centsort.app.data.local.model.ReceiptSource
+import com.centsort.app.data.local.model.RecurringFrequency
+import com.centsort.app.data.local.model.TransactionType
+import com.centsort.app.data.recurring.RecurringScheduler
+import com.centsort.app.data.repository.RecurringPaymentRepository
 import com.centsort.app.data.local.model.ReceiptStatus
 import com.centsort.app.data.receipt.ReceiptCategoryClassifier
 import com.centsort.app.ui.scanner.parser.ReceiptOcrParser
@@ -30,7 +36,8 @@ class DraftReceiptViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val receiptRepository: ReceiptRepository,
     private val categoryRepository: CategoryRepository,
-    private val categoryClassifier: ReceiptCategoryClassifier
+    private val categoryClassifier: ReceiptCategoryClassifier,
+    private val recurringPaymentRepository: RecurringPaymentRepository
 ) : ViewModel() {
 
     private val receiptId: String = checkNotNull(savedStateHandle["receiptId"])
@@ -163,6 +170,14 @@ class DraftReceiptViewModel @Inject constructor(
         _uiState.update { it.copy(note = note) }
     }
 
+    fun onRepeatToggle(enabled: Boolean) {
+        _uiState.update { it.copy(repeatRegularly = enabled) }
+    }
+
+    fun onRepeatFrequencyChange(frequency: RecurringFrequency) {
+        _uiState.update { it.copy(repeatFrequency = frequency) }
+    }
+
     /** Создаёт категорию расхода по предложенному имени и выбирает её для чека. */
     fun createSuggestedCategory() {
         val name = _uiState.value.suggestedNewCategoryName ?: return
@@ -229,11 +244,51 @@ class DraftReceiptViewModel @Inject constructor(
                 note = state.note.ifBlank { null },
                 lineItems = state.lineItems
             ).onSuccess {
+                if (state.repeatRegularly) {
+                    createRecurringFromDraft(state, cat, total)
+                }
                 _events.send(DraftEvent.Saved)
             }.onFailure {
                 _uiState.update { it.copy(error = "save_failed") }
             }
         }
+    }
+
+    /** Создаёт регулярный платёж из сохранённого чека (подписка/аренда и т.п.). */
+    private suspend fun createRecurringFromDraft(
+        state: DraftReceiptUiState,
+        categoryId: String,
+        amountKopecks: Long
+    ) {
+        val frequency = state.repeatFrequency
+        val dayOfMonth = java.time.LocalDate.ofEpochDay(state.dateEpochDay).dayOfMonth
+        val nextRun = RecurringScheduler.advance(
+            state.dateEpochDay, frequency, dayOfMonth
+        )
+        val title = state.note.ifBlank { state.sellerName.orEmpty() }
+            .ifBlank {
+                state.categories.firstOrNull { it.id == categoryId }?.name.orEmpty()
+            }
+        if (title.isBlank()) return
+        val now = System.currentTimeMillis()
+        recurringPaymentRepository.save(
+            RecurringPaymentEntity(
+                id = java.util.UUID.randomUUID().toString(),
+                title = title,
+                type = TransactionType.EXPENSE,
+                amountKopecks = amountKopecks,
+                accountId = CentsortDatabase.DEFAULT_ACCOUNT_ID,
+                categoryId = categoryId,
+                note = state.note.ifBlank { null },
+                frequency = frequency,
+                dayOfMonth = dayOfMonth,
+                nextRunEpochDay = nextRun,
+                autoCreate = true,
+                isActive = true,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
     }
 
     fun discard() {

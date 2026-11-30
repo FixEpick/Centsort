@@ -8,6 +8,7 @@ object BackupFormat {
     const val FILE_BUDGETS = "budgets.csv"
     const val FILE_ACCOUNTS = "accounts.csv"
     const val FILE_TRANSFERS = "transfers.csv"
+    const val FILE_RECURRING = "recurring_payments.csv"
     const val FILE_META = "meta.json"
 
     const val HEADER_CATEGORIES =
@@ -24,4 +25,6 @@ object BackupFormat {
         "id;name;type;initial_balance_kopecks;color;icon;sort_order;is_archived;is_system;created_at;updated_at"
     const val HEADER_TRANSFERS =
         "id;from_account_id;to_account_id;amount_kopecks;date_epoch_day;note;created_at;updated_at"
+    const val HEADER_RECURRING =
+        "id;title;type;amount_kopecks;account_id;category_id;note;frequency;day_of_month;next_run_epoch_day;auto_create;is_active;created_at;updated_at"
 }

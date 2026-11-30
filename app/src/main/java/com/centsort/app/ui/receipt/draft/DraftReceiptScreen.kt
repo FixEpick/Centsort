@@ -53,8 +53,11 @@ import com.centsort.app.util.formatKopecks
 import java.util.Locale
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import com.centsort.app.data.local.model.RecurringFrequency
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.math.BigDecimal
@@ -272,6 +275,48 @@ fun DraftReceiptScreen(
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+
+            DraftField(label = stringResource(R.string.draft_repeat_regularly)) {
+                Column {
+                    Row(
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.draft_repeat_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = uiState.repeatRegularly,
+                            onCheckedChange = viewModel::onRepeatToggle
+                        )
+                    }
+                    if (uiState.repeatRegularly) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(top = 8.dp)
+                        ) {
+                            RecurringFrequency.entries.forEach { freq ->
+                                val label = stringResource(
+                                    when (freq) {
+                                        RecurringFrequency.DAILY -> R.string.recurring_freq_daily
+                                        RecurringFrequency.WEEKLY -> R.string.recurring_freq_weekly
+                                        RecurringFrequency.MONTHLY -> R.string.recurring_freq_monthly
+                                        RecurringFrequency.YEARLY -> R.string.recurring_freq_yearly
+                                    }
+                                )
+                                FilterChip(
+                                    selected = uiState.repeatFrequency == freq,
+                                    onClick = { viewModel.onRepeatFrequencyChange(freq) },
+                                    label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             DraftField(

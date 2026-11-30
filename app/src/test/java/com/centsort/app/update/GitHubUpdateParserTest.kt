@@ -61,7 +61,8 @@ class GitHubUpdateParserTest {
         assertEquals("1.2.0", release.version)
         assertEquals("Centsort 1.2.0", release.name)
         assertEquals("New features\n- Bug fixes", release.changelog)
-        assertEquals("https://example.com/app.apk", release.apkUrl)
+        // Без списка ABI приоритет у универсального ассета (universal в имени)
+        assertEquals("https://example.com/app2.apk", release.apkUrl)
     }
 
     @Test
@@ -82,5 +83,56 @@ class GitHubUpdateParserTest {
     fun `apk detection is case insensitive`() {
         val json = """{"tag_name":"v1.0.1","assets":[{"name":"APP.APK","browser_download_url":"https://x/a.apk"}]}"""
         assertEquals("https://x/a.apk", parseGitHubRelease(json)!!.apkUrl)
+    }
+
+    // ---------- ABI splits ----------
+
+    private val splitJson = """
+        {
+          "tag_name": "v1.2.0",
+          "name": "Centsort 1.2.0",
+          "body": "",
+          "assets": [
+            {"name": "app-armeabi-v7a-release.apk", "browser_download_url": "https://x/v7a.apk"},
+            {"name": "app-arm64-v8a-release.apk", "browser_download_url": "https://x/arm64.apk"},
+            {"name": "app-x86_64-release.apk", "browser_download_url": "https://x/x64.apk"}
+          ]
+        }
+    """.trimIndent()
+
+    @Test
+    fun `selects apk matching device abi`() {
+        val release = parseGitHubRelease(splitJson, listOf("arm64-v8a", "armeabi-v7a"))!!
+        assertEquals("https://x/arm64.apk", release.apkUrl)
+    }
+
+    @Test
+    fun `falls back to second supported abi`() {
+        val release = parseGitHubRelease(splitJson, listOf("armeabi", "armeabi-v7a"))!!
+        assertEquals("https://x/v7a.apk", release.apkUrl)
+    }
+
+    @Test
+    fun `emulator x86_64 selects x86 apk`() {
+        val release = parseGitHubRelease(splitJson, listOf("x86_64"))!!
+        assertEquals("https://x/x64.apk", release.apkUrl)
+    }
+
+    @Test
+    fun `universal apk preferred when no abi matches`() {
+        val json = """
+            {"tag_name":"v1.2.0","assets":[
+              {"name":"app-arm64-v8a-release.apk","browser_download_url":"https://x/arm64.apk"},
+              {"name":"app-release.apk","browser_download_url":"https://x/universal.apk"}
+            ]}
+        """.trimIndent()
+        val release = parseGitHubRelease(json, listOf("mips"))!!
+        assertEquals("https://x/universal.apk", release.apkUrl)
+    }
+
+    @Test
+    fun `first apk is last resort fallback`() {
+        val release = parseGitHubRelease(splitJson, listOf("mips"))!!
+        assertEquals("https://x/v7a.apk", release.apkUrl)
     }
 }

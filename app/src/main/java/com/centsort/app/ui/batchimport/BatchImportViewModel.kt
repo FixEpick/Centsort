@@ -3,6 +3,8 @@ package com.centsort.app.ui.batchimport
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.centsort.app.data.bankimport.BatchImportStore
+import com.centsort.app.data.bankimport.MerchantNormalizer
+import com.centsort.app.data.datastore.MerchantAliasStore
 import com.centsort.app.data.local.model.CategoryType
 import com.centsort.app.data.local.model.TransactionSource
 import com.centsort.app.data.local.model.TransactionType
@@ -24,6 +26,7 @@ import javax.inject.Inject
 @HiltViewModel
 class BatchImportViewModel @Inject constructor(
     private val batchImportStore: BatchImportStore,
+    private val merchantAliasStore: MerchantAliasStore,
     private val transactionRepository: TransactionRepository,
     private val categoryRepository: CategoryRepository,
     private val accountRepository: AccountRepository
@@ -56,17 +59,27 @@ class BatchImportViewModel @Inject constructor(
                 CategoryType.INCOME to incomeCats
             )
 
+            val aliases = merchantAliasStore.all()
             val items = operations.map { op ->
                 val isDup = transactionRepository.isPossibleDuplicate(
                     op.dateEpochDay, op.amountKopecks, op.type, op.merchant
                 )
+                // Память алиасов: сырой OCR-мерчант → имя + категория
+                val sig = MerchantNormalizer.signature(op.merchant)
+                val alias = aliases[sig]
+                val displayName = alias?.name
+                    ?: MerchantNormalizer.normalize(op.merchant)
+                    ?: op.merchant
                 val suggestion = suggestFor(op, catsByType)
+                val aliasCategory = alias?.categoryId
+                    ?.takeIf { id -> catsByType.values.flatten().any { it.id == id } }
                 BatchItem(
                     operation = op,
                     selected = !isDup,
-                    categoryId = suggestion.categoryId,
-                    suggestedNewCategoryName = suggestion.newName,
-                    isDuplicate = isDup
+                    categoryId = aliasCategory ?: suggestion.categoryId,
+                    suggestedNewCategoryName = if (aliasCategory != null) null else suggestion.newName,
+                    isDuplicate = isDup,
+                    merchantName = displayName
                 )
             }
             _uiState.update {
@@ -129,12 +142,37 @@ class BatchImportViewModel @Inject constructor(
         _uiState.update { it.copy(selectedAccountId = accountId) }
     }
 
+    /** Правка имени контрагента: обновляет строку и запоминает алиас. */
+    fun onMerchantChange(index: Int, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val item = _uiState.value.items.getOrNull(index) ?: return
+        _uiState.update { s ->
+            s.copy(items = s.items.mapIndexed { i, it ->
+                if (i == index) it.copy(merchantName = trimmed) else it
+            })
+        }
+        rememberAlias(item, trimmed, item.categoryId)
+    }
+
+    private fun rememberAlias(item: BatchItem, name: String, categoryId: String?) {
+        val sig = MerchantNormalizer.signature(item.operation.merchant)
+        if (sig.isEmpty()) return
+        viewModelScope.launch {
+            merchantAliasStore.put(sig, name, categoryId)
+        }
+    }
+
     fun onCategoryChange(index: Int, categoryId: String) {
         _uiState.update { s ->
             s.copy(items = s.items.mapIndexed { i, item ->
                 if (i == index) item.copy(categoryId = categoryId, suggestedNewCategoryName = null)
                 else item
             })
+        }
+        // Запоминаем выбор категории для этого контрагента
+        _uiState.value.items.getOrNull(index)?.let { item ->
+            item.displayMerchant?.let { rememberAlias(item, it, categoryId) }
         }
     }
 
@@ -178,6 +216,7 @@ class BatchImportViewModel @Inject constructor(
                         }
                     )
                 }
+                item.displayMerchant?.let { rememberAlias(item, it, category.id) }
             }.onFailure {
                 _uiState.update { it.copy(error = "category_create_failed") }
             }
@@ -200,7 +239,7 @@ class BatchImportViewModel @Inject constructor(
                     categoryColor = 0L,
                     categoryIcon = "",
                     dateEpochDay = item.operation.dateEpochDay,
-                    note = item.operation.merchant,
+                    note = item.displayMerchant,
                     source = TransactionSource.IMPORT,
                     receiptId = null,
                     accountId = accountId,

@@ -31,9 +31,10 @@ class BackupExporter @Inject constructor(
             val budgets = db.budgetDao().getAll()
             val accounts = db.accountDao().getAll()
             val transfers = db.transferDao().getAll()
+            val recurring = db.recurringPaymentDao().getAll()
 
             val meta = BackupMeta(
-                schemaVersion = 2,
+                schemaVersion = 3,
                 appVersion = BuildConfig.VERSION_NAME ?: "",
                 exportedAt = System.currentTimeMillis(),
                 counts = mapOf(
@@ -43,7 +44,8 @@ class BackupExporter @Inject constructor(
                     "line_items" to lineItems.size,
                     "budgets" to budgets.size,
                     "accounts" to accounts.size,
-                    "transfers" to transfers.size
+                    "transfers" to transfers.size,
+                    "recurring_payments" to recurring.size
                 )
             )
 
@@ -137,6 +139,21 @@ class BackupExporter @Inject constructor(
                                 tr.id, tr.fromAccountId, tr.toAccountId,
                                 tr.amountKopecks.toString(), tr.dateEpochDay.toString(),
                                 tr.note, tr.createdAt.toString(), tr.updatedAt.toString()
+                            )
+                        }
+                    )
+                    writeCsv(
+                        zip,
+                        BackupFormat.FILE_RECURRING,
+                        BackupFormat.HEADER_RECURRING,
+                        recurring.map { r ->
+                            listOf(
+                                r.id, r.title, r.type.name, r.amountKopecks.toString(),
+                                r.accountId, r.categoryId, r.note, r.frequency.name,
+                                r.dayOfMonth?.toString(), r.nextRunEpochDay.toString(),
+                                if (r.autoCreate) "1" else "0",
+                                if (r.isActive) "1" else "0",
+                                r.createdAt.toString(), r.updatedAt.toString()
                             )
                         }
                     )
