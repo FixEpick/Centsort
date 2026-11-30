@@ -128,6 +128,24 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions")
     suspend fun getAll(): List<TransactionEntity>
 
+    /** Кандидаты на дубликат: та же дата + сумма + тип. */
+    @Query(
+        "SELECT * FROM transactions WHERE dateEpochDay = :day " +
+            "AND amountKopecks = :amount AND type = :type"
+    )
+    suspend fun findByDateAmountType(
+        day: Long,
+        amount: Long,
+        type: TransactionType
+    ): List<TransactionEntity>
+
+    /** Самая частая категория для транзакций с точно такой же заметкой (магазином). */
+    @Query(
+        "SELECT categoryId FROM transactions WHERE note = :note " +
+            "GROUP BY categoryId ORDER BY COUNT(*) DESC LIMIT 1"
+    )
+    suspend fun findTopCategoryIdByNote(note: String): String?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(transactions: List<TransactionEntity>)
 

@@ -31,6 +31,7 @@
     <string name="add_scan_receipt">Чек (скан / фото / PDF)</string>
     <string name="cd_fab_add">Добавить операцию</string>
     <string name="categories_add">Добавить категорию</string>
+    <string name="add_category">Добавить категорию</string>
     <string name="categories_edit">Редактировать категорию</string>
     <string name="categories_tab_expense">Расход</string>
     <string name="categories_tab_income">Доход</string>
@@ -82,6 +83,16 @@
     <string name="draft_date_label">Дата</string>
     <string name="draft_category_label">Категория</string>
     <string name="draft_category_create_format">%1$s +</string>
+    <string name="batch_import_title">Импорт операций</string>
+    <string name="batch_import_account">Счёт</string>
+    <string name="batch_import_select_all">Выбрать все</string>
+    <string name="batch_import_deselect_all">Снять выделение</string>
+    <string name="batch_import_add_selected">Добавить выбранные (%1$d)</string>
+    <string name="batch_import_duplicate">Возможный дубликат</string>
+    <string name="batch_import_unknown_merchant">Неизвестно</string>
+    <string name="batch_import_choose_category">Выберите категорию</string>
+    <string name="batch_import_item_meta">%1$s · %2$s</string>
+    <string name="batch_import_empty">Операции не распознаны</string>
     <string name="draft_category_hint">Выберите категорию</string>
     <string name="draft_note_label">Заметка (необязательно)</string>
     <string name="draft_save">Сохранить</string>

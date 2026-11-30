@@ -55,6 +55,7 @@ import androidx.core.content.ContextCompat
 fun ScannerScreen(
     onScanned: (String) -> Unit,
     onCancel: () -> Unit,
+    onBatchImport: () -> Unit = {},
     viewModel: ScannerViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -101,6 +102,7 @@ fun ScannerScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is ScannerEvent.Scanned -> onScanned(event.receiptId)
+                ScannerEvent.BatchImport -> onBatchImport()
             }
         }
     }

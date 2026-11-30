@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -69,10 +70,13 @@ fun DraftReceiptScreen(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showCategoryDialog by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<LineItemDraft?>(null) }
     var showItemDialog by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
     BackHandler { viewModel.discard() }
 
@@ -191,7 +195,11 @@ fun DraftReceiptScreen(
 
             DraftField(label = stringResource(R.string.draft_date_label)) {
                 Column {
-                    OutlinedButton(onClick = { showDatePicker = true }) {
+                    OutlinedButton(onClick = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        showDatePicker = true
+                    }) {
                         Text(formatEpochDay(uiState.dateEpochDay, Locale.getDefault()))
                     }
                     if (uncertain) {
@@ -242,6 +250,19 @@ fun DraftReceiptScreen(
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }
+                AssistChip(
+                    onClick = { showCategoryDialog = true },
+                    label = {
+                        Text(stringResource(R.string.add_category))
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.add_category)
+                        )
+                    },
+                    modifier = Modifier.padding(top = 8.dp)
+                )
             }
 
             DraftField(label = stringResource(R.string.draft_note_label)) {
@@ -332,6 +353,19 @@ fun DraftReceiptScreen(
                     viewModel.onUpdateLineItem(item)
                 }
                 showItemDialog = false
+            }
+        )
+    }
+
+    if (showCategoryDialog) {
+        com.centsort.app.ui.categories.components.NewCategoryDialog(
+            existingNamesLower = uiState.categories
+                .map { it.name.lowercase() }
+                .toSet(),
+            onDismiss = { showCategoryDialog = false },
+            onConfirm = { name ->
+                viewModel.createCategory(name)
+                showCategoryDialog = false
             }
         )
     }

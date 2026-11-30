@@ -184,6 +184,14 @@ class ReceiptCategoryClassifierTest {
     }
 
     @Test
+    fun `ocr latin homoglyphs fold back to cyrillic keywords`() {
+        // ML Kit читает «Красное&Белое» как «KpacHoe&benoe»
+        val folded = ReceiptCategoryClassifier.foldOcrLookalikes("KpacHoe&benoe")
+        val result = ReceiptCategoryClassifier.classifyByKeywords(folded, categories)
+        assertEquals("food", result)
+    }
+
+    @Test
     fun `unrelated note returns null`() {
         val match = ReceiptCategoryClassifier.matchNoteCategory("Подарок маме", categories)
         assertNull(match)

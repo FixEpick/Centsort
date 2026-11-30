@@ -30,6 +30,7 @@
     <string name="add_scan_receipt">Receipt (scan / photo / PDF)</string>
     <string name="cd_fab_add">Add transaction</string>
     <string name="categories_add">Add category</string>
+    <string name="add_category">Add category</string>
     <string name="categories_edit">Edit category</string>
     <string name="categories_tab_expense">Expense</string>
     <string name="categories_tab_income">Income</string>
@@ -81,6 +82,16 @@
     <string name="draft_date_label">Date</string>
     <string name="draft_category_label">Category</string>
     <string name="draft_category_create_format">%1$s +</string>
+    <string name="batch_import_title">Import operations</string>
+    <string name="batch_import_account">Account</string>
+    <string name="batch_import_select_all">Select all</string>
+    <string name="batch_import_deselect_all">Deselect all</string>
+    <string name="batch_import_add_selected">Add selected (%1$d)</string>
+    <string name="batch_import_duplicate">Possible duplicate</string>
+    <string name="batch_import_unknown_merchant">Unknown</string>
+    <string name="batch_import_choose_category">Choose category</string>
+    <string name="batch_import_item_meta">%1$s · %2$s</string>
+    <string name="batch_import_empty">No operations recognized</string>
     <string name="draft_category_hint">Choose a category</string>
     <string name="draft_note_label">Note (optional)</string>
     <string name="draft_save">Save</string>

@@ -66,7 +66,12 @@ class DraftReceiptViewModel @Inject constructor(
             } ?: ""
 
             val dateEpochDay = receipt.purchaseAt
-                ?.let { it / 86_400_000L }
+                ?.let {
+                    java.time.Instant.ofEpochMilli(it)
+                        .atZone(java.time.ZoneId.systemDefault())
+                        .toLocalDate()
+                        .toEpochDay()
+                }
                 ?: todayEpochDay()
 
             val lineItems = receiptRepository.getLineItems(receiptId).map { entity ->
@@ -161,9 +166,16 @@ class DraftReceiptViewModel @Inject constructor(
     /** Создаёт категорию расхода по предложенному имени и выбирает её для чека. */
     fun createSuggestedCategory() {
         val name = _uiState.value.suggestedNewCategoryName ?: return
+        createCategory(name)
+    }
+
+    /** Создаёт категорию с произвольным именем (диалог «+») и выбирает её для чека. */
+    fun createCategory(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
         viewModelScope.launch {
             categoryRepository.create(
-                name = name,
+                name = trimmed,
                 type = CategoryType.EXPENSE,
                 icon = "info",
                 color = 0xFF5C6BC0

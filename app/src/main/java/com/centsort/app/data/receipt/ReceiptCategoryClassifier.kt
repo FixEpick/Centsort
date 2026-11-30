@@ -192,6 +192,26 @@ class ReceiptCategoryClassifier @Inject constructor(
                 .joinToString(" ")
         }
 
+        /**
+         * Свёртка латинских омоглифов OCR обратно в кириллицу:
+         * ML Kit читает «Красное&Белое» как «KpacHoe&benoe».
+         * Используется только как fallback — исходный текст приоритетнее.
+         */
+        fun foldOcrLookalikes(raw: String): String {
+            val map = OCR_FOLD
+            return raw.lowercase().map { map[it] ?: it }.joinToString("")
+        }
+
+        private val OCR_FOLD: Map<Char, Char> = mapOf(
+            'a' to 'а', 'c' to 'с', 'e' to 'е', 'o' to 'о', 'p' to 'р',
+            'x' to 'х', 'y' to 'у', 'k' to 'к', 'm' to 'м', 't' to 'т',
+            'h' to 'н', 'b' to 'б', 'n' to 'л', 'l' to 'п', 'r' to 'г',
+            'd' to 'д', 'f' to 'ф', 'g' to 'г', 'i' to 'и', 'u' to 'у',
+            'v' to 'в', 'w' to 'ш', 'z' to 'з', 'j' to 'й', 'q' to 'я',
+            's' to 'с',
+            '0' to 'о', '3' to 'з', '4' to 'ч', '5' to 'б', '6' to 'б', '9' to 'я'
+        )
+
         private data class KeywordGroup(
             val keywords: List<String>,
             val categoryHints: List<String>

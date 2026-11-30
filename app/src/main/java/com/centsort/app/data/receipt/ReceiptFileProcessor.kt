@@ -7,12 +7,17 @@ import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import androidx.exifinterface.media.ExifInterface
+import com.centsort.app.data.bankimport.BankHistoryScreenshotParser
+import com.centsort.app.data.bankimport.BankOperation
+import com.centsort.app.data.bankimport.OcrLine
 import com.centsort.app.ui.scanner.parser.FnsQrParser
 import com.centsort.app.ui.scanner.parser.ParsedOcrReceipt
 import com.centsort.app.ui.scanner.parser.ParsedReceipt
 import com.centsort.app.ui.scanner.parser.ReceiptOcrParser
 import com.centsort.app.domain.model.LineItemDraft
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.google.mlkit.vision.barcode.BarcodeScanner
@@ -38,6 +43,9 @@ sealed interface ProcessedReceipt {
 
     /** QR не найден — результат OCR-парсинга. */
     data class Ocr(val parsed: ParsedOcrReceipt) : ProcessedReceipt
+
+    /** Скриншот истории операций банка — пакетный импорт. */
+    data class BatchHistory(val operations: List<BankOperation>) : ProcessedReceipt
 }
 
 class ReceiptFileException(message: String) : Exception(message)
@@ -93,11 +101,20 @@ class ReceiptFileProcessor @Inject constructor(
                 )
             }
 
-            // 2. OCR fallback — выбираем страницу с найденной суммой
+            // 2. Скриншот истории банка? (≥2 операций со знаками −/+ и ₽)
+            val visionTexts = bitmaps.mapNotNull { recognizeBestVisionText(it) }
+            val bankOps = visionTexts.flatMap { text ->
+                BankHistoryScreenshotParser.parse(text.toOcrLines())
+            }
+            Log.d(TAG, "file import: visionTexts=${visionTexts.size} bankOps=${bankOps.size}")
+            if (bankOps.size >= 2) {
+                return@withContext Result.success(ProcessedReceipt.BatchHistory(bankOps))
+            }
+
+            // 3. OCR fallback — выбираем страницу с найденной суммой
             var best: ParsedOcrReceipt? = null
-            for (bitmap in bitmaps) {
-                val text = recognizeText(bitmap) ?: continue
-                val parsed = ReceiptOcrParser.parse(text)
+            for (text in visionTexts) {
+                val parsed = ReceiptOcrParser.parse(text.text)
                 if (best == null ||
                     (best.totalKopecks == null && parsed.totalKopecks != null)
                 ) {
@@ -153,12 +170,16 @@ class ReceiptFileProcessor @Inject constructor(
     /** Извлекает текстовый слой PDF через PdfBox; null для сканов без текста. */
     private fun extractPdfText(uri: Uri): String? {
         return try {
+            // PDFBox-Android требует явной инициализации ресурсов (glyphlist и т.п.)
+            PDFBoxResourceLoader.init(context.applicationContext)
             context.contentResolver.openInputStream(uri)?.use { input ->
                 PDDocument.load(input).use { doc ->
                     PDFTextStripper().getText(doc)
                 }
             }
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
+            // ExceptionInInitializerError / NoClassDefFoundError — это Error, не Exception:
+            // при любой ошибке PDFBox падаем в PdfRenderer + ML Kit OCR ниже.
             null
         }
     }
@@ -237,12 +258,79 @@ class ReceiptFileProcessor @Inject constructor(
         }
     }
 
-    private suspend fun recognizeText(bitmap: Bitmap): String? {
+    private suspend fun recognizeText(bitmap: Bitmap): String? =
+        recognizeVisionText(bitmap)?.text
+
+    private suspend fun recognizeVisionText(bitmap: Bitmap): com.google.mlkit.vision.text.Text? {
         val image = InputImage.fromBitmap(bitmap, 0)
         return try {
-            textRecognizer.process(image).awaitTask()?.text
+            textRecognizer.process(image).awaitTask()
         } catch (e: Exception) {
             null
+        }
+    }
+
+    /**
+     * OCR с автоповоротом: если текст «лежит» (строки выше, чем шире) или
+     * итог чека не найден — пробуем 90° и 270° и берём лучший результат.
+     */
+    private suspend fun recognizeBestVisionText(
+        bitmap: Bitmap
+    ): com.google.mlkit.vision.text.Text? {
+        val first = recognizeVisionText(bitmap) ?: return null
+        if (!needsRotation(first)) return first
+
+        val candidates = mutableListOf(first)
+        val r90 = rotate(bitmap, 90f)
+        recognizeVisionText(r90)?.let { candidates.add(it) }
+        r90.recycle()
+        val r270 = rotate(bitmap, 270f)
+        recognizeVisionText(r270)?.let { candidates.add(it) }
+        r270.recycle()
+
+        return candidates.maxByOrNull { visionScore(it) }
+    }
+
+    /** Доля строк, у которых высота boundingBox > 1.3 × ширины (текст вертикален). */
+    private fun verticalRatio(text: com.google.mlkit.vision.text.Text): Double {
+        var total = 0
+        var vertical = 0
+        text.textBlocks.forEach { block ->
+            block.lines.forEach { line ->
+                val box = line.boundingBox ?: return@forEach
+                total++
+                if (box.height() > box.width() * 1.3) vertical++
+            }
+        }
+        return if (total == 0) 1.0 else vertical.toDouble() / total
+    }
+
+    private fun hasReceiptTotal(text: com.google.mlkit.vision.text.Text): Boolean =
+        ReceiptOcrParser.parse(text.text).totalKopecks != null
+
+    private fun needsRotation(text: com.google.mlkit.vision.text.Text): Boolean {
+        val v = verticalRatio(text)
+        // Явно вертикальный текст либо подозрительно «кривой» результат без итога
+        return v > 0.5 || (!hasReceiptTotal(text) && v > 0.1)
+    }
+
+    /** Чем больше — тем лучше кандидат: итог чека важнее, вертикальность хуже. */
+    private fun visionScore(text: com.google.mlkit.vision.text.Text): Double =
+        (if (hasReceiptTotal(text)) 2.0 else 0.0) + (1.0 - verticalRatio(text))
+
+    /** ML Kit Text → плоский список строк с координатами для BankHistoryScreenshotParser. */
+    private fun com.google.mlkit.vision.text.Text.toOcrLines(): List<OcrLine> {
+        return textBlocks.flatMap { block ->
+            block.lines.mapNotNull { line ->
+                val box = line.boundingBox ?: return@mapNotNull null
+                OcrLine(
+                    text = line.text,
+                    top = box.top,
+                    bottom = box.bottom,
+                    left = box.left,
+                    right = box.right
+                )
+            }
         }
     }
 
@@ -254,6 +342,7 @@ class ReceiptFileProcessor @Inject constructor(
         }
 
     companion object {
+        private const val TAG = "ReceiptFileProcessor"
         private const val MAX_DIMENSION = 1600
         private const val MAX_PDF_PAGES = 2
         private const val MAX_PDF_PAGE_HEIGHT = 3200

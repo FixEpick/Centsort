@@ -12,6 +12,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.centsort.app.data.local.model.TransactionType
 import com.centsort.app.ui.accounts.AccountsScreen
+import com.centsort.app.ui.batchimport.BatchImportScreen
 import com.centsort.app.ui.budgets.BudgetsScreen
 import com.centsort.app.ui.categories.CategoriesScreen
 import com.centsort.app.ui.home.HomeScreen
@@ -74,6 +75,17 @@ fun CentsortNavHost(
                 onScanned = { receiptId ->
                     navController.navigate("receipt/draft/$receiptId") {
                         popUpTo("scan") { inclusive = true }
+                    }
+                },
+                onCancel = { navController.popBackStack() },
+                onBatchImport = { navController.navigate("batch_import") }
+            )
+        }
+        composable("batch_import") {
+            BatchImportScreen(
+                onDone = {
+                    navController.navigate(BottomNavItem.HOME.route) {
+                        popUpTo(BottomNavItem.HOME.route) { inclusive = true }
                     }
                 },
                 onCancel = { navController.popBackStack() }

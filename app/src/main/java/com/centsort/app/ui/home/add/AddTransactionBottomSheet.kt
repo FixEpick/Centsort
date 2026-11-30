@@ -46,7 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -77,6 +79,9 @@ fun AddTransactionBottomSheet(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var showDatePicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.reset()
@@ -212,7 +217,11 @@ fun AddTransactionBottomSheet(
 
             DatePickerField(
                 epochDay = uiState.dateEpochDay,
-                onDateSelected = viewModel::onDateChange
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    showDatePicker = true
+                }
             )
 
             OutlinedTextField(
@@ -274,6 +283,36 @@ fun AddTransactionBottomSheet(
             }
         }
     }
+
+    // DatePickerDialog рендерим СНАРУЖИ ModalBottomSheet: сам ModalBottomSheet —
+    // это Dialog, и вложенный диалог внутри его контента мгновенно дисмиссится.
+    if (showDatePicker) {
+        val initialMillis = LocalDate.ofEpochDay(uiState.dateEpochDay)
+            .atStartOfDay(ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli()
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        viewModel.onDateChange(millis / 86_400_000L)
+                    }
+                    showDatePicker = false
+                }) {
+                    Text(stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
 }
 
 @Composable
@@ -321,47 +360,17 @@ private fun CategoryCell(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DatePickerField(epochDay: Long, onDateSelected: (Long) -> Unit) {
-    var showPicker by remember { mutableStateOf(false) }
+private fun DatePickerField(epochDay: Long, onClick: () -> Unit) {
     val locale = Locale.getDefault()
 
     OutlinedButton(
-        onClick = { showPicker = true },
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
             text = stringResource(R.string.add_date_label) + ": " +
                 formatEpochDay(epochDay, locale)
         )
-    }
-
-    if (showPicker) {
-        val initialMillis = LocalDate.ofEpochDay(epochDay)
-            .atStartOfDay(ZoneOffset.UTC)
-            .toInstant()
-            .toEpochMilli()
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
-            onDismissRequest = { showPicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        onDateSelected(millis / 86_400_000L)
-                    }
-                    showPicker = false
-                }) {
-                    Text(stringResource(R.string.action_save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPicker = false }) {
-                    showPicker = false
-                }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
     }
 }

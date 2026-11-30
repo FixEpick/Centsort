@@ -92,6 +92,54 @@ class TransactionRepository @Inject constructor(
         }
     }
 
+    /** Возможный дубликат: та же дата+сумма+тип и похожая заметка (магазин). */
+    suspend fun isPossibleDuplicate(
+        dateEpochDay: Long,
+        amountKopecks: Long,
+        type: TransactionType,
+        merchant: String?
+    ): Boolean {
+        val candidates = database.transactionDao()
+            .findByDateAmountType(dateEpochDay, amountKopecks, type)
+        if (candidates.isEmpty()) return false
+        val m = merchant?.trim()?.lowercase()
+        if (m.isNullOrEmpty()) return true
+        return candidates.any { tx ->
+            val n = tx.note?.trim()?.lowercase()
+            n.isNullOrEmpty() || n.contains(m) || m.contains(n)
+        }
+    }
+
+    /** Самая частая категория пользователя для этого магазина (заметки). */
+    suspend fun findTopCategoryIdByNote(note: String): String? =
+        database.transactionDao().findTopCategoryIdByNote(note.trim())
+
+    /** Пакетная вставка операций одного скриншота истории банка. */
+    suspend fun insertBatch(transactions: List<Transaction>) {
+        if (transactions.isEmpty()) return
+        database.withTransaction {
+            database.transactionDao().insertAll(
+                transactions.map { tx ->
+                    tx.toEntity().copy(
+                        accountId = tx.accountId.takeIf { it.isNotBlank() }
+                            ?: CentsortDatabase.DEFAULT_ACCOUNT_ID
+                    )
+                }
+            )
+        }
+        WidgetUpdateBus.request()
+        transactions.filter { it.type == TransactionType.EXPENSE }
+            .forEach { tx ->
+                runCatching {
+                    budgetAlertService.onExpense(
+                        dateEpochDay = tx.dateEpochDay,
+                        categoryId = tx.categoryId,
+                        amountKopecks = tx.amountKopecks
+                    )
+                }
+            }
+    }
+
     suspend fun getById(id: String): Transaction? =
         database.transactionDao().getById(id)?.let { entity ->
             database.categoryDao().getById(entity.categoryId)?.let { category ->

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.centsort.app.data.bankimport.BatchImportStore
 import com.centsort.app.data.local.model.ReceiptStatus
 import com.centsort.app.data.receipt.ProcessedReceipt
 import com.centsort.app.data.receipt.ReceiptFileProcessor
@@ -25,6 +26,7 @@ import javax.inject.Inject
 
 sealed interface ScannerEvent {
     data class Scanned(val receiptId: String) : ScannerEvent
+    data object BatchImport : ScannerEvent
 }
 
 private data class PendingRescan(
@@ -37,6 +39,7 @@ private data class PendingRescan(
 class ScannerViewModel @Inject constructor(
     private val receiptRepository: ReceiptRepository,
     private val fileProcessor: ReceiptFileProcessor,
+    private val batchImportStore: BatchImportStore,
     val barcodeScanner: BarcodeScanner,
     private val textRecognizer: TextRecognizer
 ) : ViewModel() {
@@ -82,6 +85,11 @@ class ScannerViewModel @Inject constructor(
                             result.lineItems
                         )
                         is ProcessedReceipt.Ocr -> createOcrDraftAndEmit(result.parsed)
+                        is ProcessedReceipt.BatchHistory -> {
+                            batchImportStore.operations = result.operations
+                            _uiState.value = _uiState.value.copy(isProcessing = false)
+                            _events.send(ScannerEvent.BatchImport)
+                        }
                     }
                 }
                 .onFailure {

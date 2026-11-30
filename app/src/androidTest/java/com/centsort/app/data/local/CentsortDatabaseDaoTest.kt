@@ -187,6 +187,77 @@ class CentsortDatabaseDaoTest {
         assertNull(db.budgetDao().getById("bud-1"))
     }
 
+    // ── Пакетный импорт: дубликаты и история категорий ───────────────
+
+    private fun importTx(
+        id: String,
+        categoryId: String = "cat-1",
+        amountKopecks: Long = 45_200L,
+        type: TransactionType = TransactionType.EXPENSE,
+        day: Long = LocalDate.of(2026, 11, 30).toEpochDay(),
+        note: String? = "Fix Price"
+    ) = TransactionEntity(
+        id = id, type = type, amountKopecks = amountKopecks,
+        categoryId = categoryId, dateEpochDay = day,
+        note = note, source = TransactionSource.IMPORT,
+        receiptId = null, accountId = CentsortDatabase.DEFAULT_ACCOUNT_ID,
+        createdAt = 1L, updatedAt = 1L
+    )
+
+    @Test
+    fun findByDateAmountTypeFindsDuplicateCandidate() = runBlocking {
+        db.accountDao().insert(account())
+        db.categoryDao().insert(category())
+        db.transactionDao().insert(importTx("tx-1"))
+
+        val found = db.transactionDao().findByDateAmountType(
+            LocalDate.of(2026, 11, 30).toEpochDay(), 45_200L, TransactionType.EXPENSE
+        )
+        assertEquals(1, found.size)
+        assertEquals("tx-1", found[0].id)
+
+        // Другая сумма / тип / дата — не дубликат
+        assertTrue(
+            db.transactionDao().findByDateAmountType(
+                LocalDate.of(2026, 11, 30).toEpochDay(), 45_201L, TransactionType.EXPENSE
+            ).isEmpty()
+        )
+        assertTrue(
+            db.transactionDao().findByDateAmountType(
+                LocalDate.of(2026, 11, 30).toEpochDay(), 45_200L, TransactionType.INCOME
+            ).isEmpty()
+        )
+        assertTrue(
+            db.transactionDao().findByDateAmountType(
+                LocalDate.of(2026, 11, 29).toEpochDay(), 45_200L, TransactionType.EXPENSE
+            ).isEmpty()
+        )
+    }
+
+    @Test
+    fun findTopCategoryIdByNoteReturnsMostFrequent() = runBlocking {
+        db.accountDao().insert(account())
+        db.categoryDao().insert(category(id = "cat-1", name = "Продукты"))
+        db.categoryDao().insert(category(id = "cat-2", name = "Быт"))
+        db.transactionDao().insertAll(
+            listOf(
+                importTx("tx-1", categoryId = "cat-1", note = "Fix Price"),
+                importTx("tx-2", categoryId = "cat-1", note = "Fix Price"),
+                importTx("tx-3", categoryId = "cat-2", note = "Fix Price"),
+                importTx("tx-4", categoryId = "cat-2", note = "Другой магазин")
+            )
+        )
+        assertEquals(
+            "cat-1",
+            db.transactionDao().findTopCategoryIdByNote("Fix Price")
+        )
+        assertEquals(
+            "cat-2",
+            db.transactionDao().findTopCategoryIdByNote("Другой магазин")
+        )
+        assertNull(db.transactionDao().findTopCategoryIdByNote("Нет такого"))
+    }
+
     @Test
     fun lineItemCategoryIdSetNullOnCategoryDelete() = runBlocking {
         db.categoryDao().insert(category())

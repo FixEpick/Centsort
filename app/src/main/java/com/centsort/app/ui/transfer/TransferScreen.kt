@@ -202,9 +202,15 @@ fun TransferScreen(
 private fun DatePickerField(epochDay: Long, onDateSelected: (Long) -> Unit) {
     var showPicker by remember { mutableStateOf(false) }
     val locale = Locale.getDefault()
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
     OutlinedButton(
-        onClick = { showPicker = true },
+        onClick = {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            showPicker = true
+        },
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
