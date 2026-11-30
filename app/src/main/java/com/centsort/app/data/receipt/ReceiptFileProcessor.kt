@@ -53,13 +53,14 @@ class ReceiptFileProcessor @Inject constructor(
 ) {
 
     suspend fun process(uri: Uri): Result<ProcessedReceipt> = withContext(Dispatchers.IO) {
+        val bitmaps = mutableListOf<Bitmap>()
         try {
             val mime = context.contentResolver.getType(uri)
                 ?: throw ReceiptFileException("unknown mime")
-            val bitmaps = if (mime.startsWith("image/")) {
-                listOfNotNull(loadImage(uri))
+            if (mime.startsWith("image/")) {
+                loadImage(uri)?.let(bitmaps::add)
             } else if (mime == "application/pdf") {
-                loadPdf(uri)
+                bitmaps.addAll(loadPdf(uri))
             } else {
                 throw ReceiptFileException("unsupported mime: $mime")
             }
@@ -97,6 +98,8 @@ class ReceiptFileProcessor @Inject constructor(
             Result.success(ProcessedReceipt.Ocr(result))
         } catch (e: Exception) {
             Result.failure(e)
+        } finally {
+            bitmaps.forEach { runCatching { it.recycle() } }
         }
     }
 
@@ -144,19 +147,27 @@ class ReceiptFileProcessor @Inject constructor(
             PdfRenderer(pfd).use { renderer ->
                 val pages = minOf(renderer.pageCount, MAX_PDF_PAGES)
                 for (i in 0 until pages) {
-                    renderer.openPage(i).use { page ->
-                        val scale = MAX_DIMENSION.toFloat() / page.width
-                        val width = MAX_DIMENSION
-                        val height = (page.height * scale).toInt().coerceAtLeast(1)
-                        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                        bmp.eraseColor(android.graphics.Color.WHITE)
-                        val transform = Matrix().apply { setScale(scale, scale) }
-                        page.render(
-                            bmp, null, transform,
-                            PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
-                        )
-                        bitmaps.add(bmp)
+                    val bmp = try {
+                        renderer.openPage(i).use { page ->
+                            val scale = MAX_DIMENSION.toFloat() / page.width
+                            val width = MAX_DIMENSION
+                            val height = (page.height * scale).toInt()
+                                .coerceIn(1, MAX_PDF_PAGE_HEIGHT)
+                            val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                            bmp.eraseColor(android.graphics.Color.WHITE)
+                            val transform = Matrix().apply { setScale(scale, scale) }
+                            page.render(
+                                bmp, null, transform,
+                                PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
+                            )
+                            bmp
+                        }
+                    } catch (e: OutOfMemoryError) {
+                        break
+                    } catch (e: Exception) {
+                        continue
                     }
+                    bitmaps.add(bmp)
                 }
             }
         } finally {
@@ -221,5 +232,6 @@ class ReceiptFileProcessor @Inject constructor(
     companion object {
         private const val MAX_DIMENSION = 1600
         private const val MAX_PDF_PAGES = 2
+        private const val MAX_PDF_PAGE_HEIGHT = 3200
     }
 }

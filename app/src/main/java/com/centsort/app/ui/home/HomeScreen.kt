@@ -55,7 +55,6 @@ import com.centsort.app.ui.home.components.MonthSwitcher
 import com.centsort.app.ui.home.components.ReceiptDetailsBottomSheet
 import com.centsort.app.ui.home.components.TransactionRow
 import com.centsort.app.ui.home.components.TransferRow
-import com.centsort.app.ui.scanner.ReceiptImportBus
 import com.centsort.app.util.formatKopecks
 import com.centsort.app.widget.WidgetDeepLink
 import java.util.Locale
@@ -211,10 +210,6 @@ fun HomeScreen(
             onTransferClick = {
                 showAddSheet = false
                 onTransferClick()
-            },
-            onFileClick = {
-                ReceiptImportBus.request()
-                onScanClick()
             }
         )
     }

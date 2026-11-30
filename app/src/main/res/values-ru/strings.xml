@@ -28,7 +28,7 @@
     <string name="add_category_label">Категория</string>
     <string name="add_date_label">Дата</string>
     <string name="add_note_label">Заметка (необязательно)</string>
-    <string name="add_scan_receipt">Сканировать чек</string>
+    <string name="add_scan_receipt">Чек (скан / фото / PDF)</string>
     <string name="cd_fab_add">Добавить операцию</string>
     <string name="categories_add">Добавить категорию</string>
     <string name="categories_edit">Редактировать категорию</string>
@@ -251,7 +251,7 @@
   <string name="scan_duplicate_title">Чек уже отсканирован</string>
   <string name="scan_duplicate_message">Этот QR-код уже использован и добавлен в историю операций. Хотите добавить его повторно или закрыть?</string>
   <string name="scan_duplicate_rescan">Добавить заново</string>
-  <string name="scan_file_button">Загрузить файл</string>
+  <string name="scan_file_button">Выбрать фото / PDF</string>
   <string name="scan_file_import_failed">Не удалось распознать чек из файла</string>
   <string name="add_file_receipt">Загрузить файл (фото / PDF)</string>
   <string name="receipt_details_title">Детали чека</string>

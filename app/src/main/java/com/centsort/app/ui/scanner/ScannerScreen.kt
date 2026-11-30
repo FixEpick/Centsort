@@ -3,7 +3,6 @@ package com.centsort.app.ui.scanner
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.centsort.app.ui.scanner.ReceiptImportBus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,13 +74,6 @@ fun ScannerScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(viewModel::onFileSelected) }
 
-    // Внешний запрос на импорт файла (из шторки добавления операции)
-    LaunchedEffect(Unit) {
-        ReceiptImportBus.requests.collect {
-            filePicker.launch(arrayOf("image/*", "application/pdf"))
-        }
-    }
-
     LaunchedEffect(Unit) {
         val granted = ContextCompat.checkSelfPermission(
             context, Manifest.permission.CAMERA
@@ -136,7 +128,14 @@ fun ScannerScreen(
                     scanner = viewModel.barcodeScanner,
                     onQr = viewModel::onQrDetected,
                     torchEnabled = torchOn,
-                    onFrame = { bmp, rot -> latestFrame = bmp to rot },
+                    onFrame = { bmp, rot ->
+                        // Освобождаем предыдущий кадр, если он не используется OCR
+                        val prev = latestFrame
+                        latestFrame = bmp to rot
+                        if (!viewModel.uiState.value.isProcessing) {
+                            prev?.first?.recycle()
+                        }
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {

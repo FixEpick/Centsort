@@ -72,7 +72,6 @@ fun AddTransactionBottomSheet(
     snackbarHostState: SnackbarHostState,
     onScanClick: () -> Unit,
     onTransferClick: () -> Unit,
-    onFileClick: () -> Unit = {},
     initialType: TransactionType? = null,
     viewModel: AddTransactionViewModel = hiltViewModel()
 ) {
@@ -246,16 +245,6 @@ fun AddTransactionBottomSheet(
                 ) {
                     Text(stringResource(R.string.transfer_button))
                 }
-            }
-
-            OutlinedButton(
-                onClick = {
-                    onDismiss()
-                    onFileClick()
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.add_file_receipt))
             }
 
             Row(

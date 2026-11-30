@@ -103,6 +103,28 @@ class ReceiptOcrParserTest {
     }
 
     @Test
+    fun `payment and change lines are not picked as total`() {
+        // Без ключевых слов итога fallback не должен брать сдачу/наличные
+        val text = """
+            Продукты
+            Хлеб 45,90
+            Молоко 89,50
+            НАЛИЧНЫМИ 200,00
+            СДАЧА 64,60
+        """.trimIndent()
+        val parsed = ReceiptOcrParser.parse(text)
+        // Максимум среди не-оплатных строк — 89,50 (молоко), а не 200,00
+        assertEquals(8_950L, parsed.totalKopecks)
+    }
+
+    @Test
+    fun `k oplate line is recognized as total`() {
+        val text = "СБП чек\nПокупка 1 234,56\nК ОПЛАТЕ 1 234,56 ₽"
+        val parsed = ReceiptOcrParser.parse(text)
+        assertEquals(123_456L, parsed.totalKopecks)
+    }
+
+    @Test
     fun `raw text truncated`() {
         val long = "x".repeat(5000)
         val parsed = ReceiptOcrParser.parse(long)
