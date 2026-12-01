@@ -1,6 +1,7 @@
 package com.centsort.app.ui.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -33,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -50,6 +53,7 @@ fun AboutScreen(
 ) {
     var showPrivacyDialog by remember { mutableStateOf(false) }
     val isChecking by viewModel.isChecking.collectAsState()
+    val autoDownload by viewModel.autoDownloadUpdates.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var notice by remember { mutableStateOf<UpdateNotice?>(null) }
     LaunchedEffect(Unit) {
@@ -145,6 +149,22 @@ fun AboutScreen(
                         if (isChecking) R.string.update_checking
                         else R.string.update_check_button
                     )
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.update_auto_download),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = autoDownload,
+                    onCheckedChange = viewModel::setAutoDownloadUpdates
                 )
             }
             notice?.let { n ->

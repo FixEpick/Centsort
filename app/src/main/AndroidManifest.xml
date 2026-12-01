@@ -57,6 +57,10 @@
             android:windowSoftInputMode="adjustResize" />
 
         <receiver
+            android:name=".update.UpdateInstallReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".widget.CentsortWidgetProvider"
             android:exported="true"
             android:label="@string/widget_title">

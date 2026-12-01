@@ -2,6 +2,7 @@ package com.centsort.app.ui.update
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.centsort.app.data.datastore.SettingsDataStore
 import com.centsort.app.update.GitHubUpdateManager
 import com.centsort.app.update.UpdateBus
 import com.centsort.app.update.UpdateCheckResult
@@ -24,10 +25,19 @@ sealed interface UpdateNotice {
 @HiltViewModel
 class UpdateViewModel @Inject constructor(
     private val manager: GitHubUpdateManager,
-    private val bus: UpdateBus
+    private val bus: UpdateBus,
+    private val settingsDataStore: SettingsDataStore
 ) : ViewModel() {
 
     val available: StateFlow<UpdateBus.AvailableUpdate?> = bus.available
+    val installEvents = bus.installEvents
+
+    private val _autoDownloadUpdates = MutableStateFlow(true)
+    val autoDownloadUpdates: StateFlow<Boolean> = _autoDownloadUpdates.asStateFlow()
+
+    /** true, если APK новой версии уже предзагружен фоновым воркером. */
+    private val _installReady = MutableStateFlow(false)
+    val installReady: StateFlow<Boolean> = _installReady.asStateFlow()
 
     private val _isChecking = MutableStateFlow(false)
     val isChecking: StateFlow<Boolean> = _isChecking.asStateFlow()
@@ -46,12 +56,27 @@ class UpdateViewModel @Inject constructor(
     private val _permissionRequired = MutableStateFlow(false)
     val permissionRequired: StateFlow<Boolean> = _permissionRequired.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            settingsDataStore.autoDownloadUpdates.collect {
+                _autoDownloadUpdates.value = it
+            }
+        }
+    }
+
+    fun setAutoDownloadUpdates(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsDataStore.setAutoDownloadUpdates(enabled)
+        }
+    }
+
     fun checkForUpdates(isManual: Boolean = true) {
         if (_isChecking.value) return
         viewModelScope.launch {
             _isChecking.value = true
             when (val result = manager.checkForUpdates()) {
                 is UpdateCheckResult.UpdateAvailable -> {
+                    _installReady.value = manager.isApkDownloaded(result.version)
                     bus.show(
                         UpdateBus.AvailableUpdate(
                             version = result.version,
@@ -77,6 +102,12 @@ class UpdateViewModel @Inject constructor(
             return
         }
         _permissionRequired.value = false
+        // APK уже предзагружен фоновым воркером — ставим сразу, без скачивания
+        val preloaded = manager.preloadedApkFile(update.version)
+        if (_installReady.value && preloaded.exists()) {
+            manager.installApk(preloaded)
+            return
+        }
         _downloadProgress.value = 0
         _downloadError.value = null
         viewModelScope.launch {

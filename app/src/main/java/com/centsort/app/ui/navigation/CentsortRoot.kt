@@ -9,6 +9,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,6 +34,12 @@ fun CentsortRoot(
     val showBottomBar = currentRoute in setOf("home", "statistics", "categories", "settings")
     val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
     val availableUpdate by updateViewModel.available.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        updateViewModel.installEvents.collect { event ->
+            snackbarHostState.showSnackbar(event.message)
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(

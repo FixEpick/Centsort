@@ -2,6 +2,8 @@ package com.centsort.app.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.app.PendingIntent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -34,6 +36,9 @@ open class GitHubUpdateManager @Inject constructor(
         private const val APK_PART_SUFFIX = ".part"
         private const val APK_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
         private const val TAG = "GitHubUpdate"
+
+        /** APK предзагруженного обновления: cacheDir/updates/centsort-<version>.apk */
+        fun preloadedApkName(version: String) = "centsort-$version.apk"
     }
 
     val isRepoConfigured: Boolean
@@ -83,7 +88,37 @@ open class GitHubUpdateManager @Inject constructor(
     fun downloadApk(apkUrl: String): Flow<Int> = flow {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(dir, APK_FILE_NAME)
-        val part = File(dir, APK_FILE_NAME + APK_PART_SUFFIX)
+        downloadToFile(apkUrl, target) { emit(it) }
+        emit(100)
+    }.flowOn(Dispatchers.IO)
+
+    /** Фоновая загрузка APK конкретной версии (для AutoUpdateWorker). */
+    suspend fun downloadApkToFile(apkUrl: String, target: File): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                downloadToFile(apkUrl, target) {}
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "downloadApkToFile failed: ${e.javaClass.simpleName}: ${e.message}", e)
+                false
+            }
+        }
+
+    /** Файл предзагруженного обновления конкретной версии. */
+    fun preloadedApkFile(version: String): File =
+        File(context.cacheDir, "updates/${preloadedApkName(version)}")
+
+    fun isApkDownloaded(version: String): Boolean =
+        preloadedApkFile(version).let { it.exists() && it.length() > 0L }
+
+    private suspend fun downloadToFile(
+        apkUrl: String,
+        target: File,
+        onProgress: suspend (Int) -> Unit
+    ) {
+        val dir = target.parentFile ?: context.cacheDir
+        dir.mkdirs()
+        val part = File(dir, target.name + APK_PART_SUFFIX)
         part.delete()
         try {
             // Проверка свободного места: APK ~95 МБ + запас
@@ -116,7 +151,7 @@ open class GitHubUpdateManager @Inject constructor(
                             val percent = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
                             if (percent != lastPercent) {
                                 lastPercent = percent
-                                emit(percent)
+                                onProgress(percent)
                             }
                         }
                     }
@@ -134,14 +169,13 @@ open class GitHubUpdateManager @Inject constructor(
                 part.copyTo(target, overwrite = true)
                 part.delete()
             }
-            emit(100)
         } catch (e: Exception) {
             part.delete()
             target.delete()
-            Log.e(TAG, "downloadApk failed: ${e.javaClass.simpleName}: ${e.message}", e)
+            Log.e(TAG, "downloadToFile failed: ${e.javaClass.simpleName}: ${e.message}", e)
             throw e
         }
-    }.flowOn(Dispatchers.IO)
+    }
 
     fun downloadedApkFile(): File = File(context.cacheDir, "updates/$APK_FILE_NAME")
 
@@ -173,11 +207,54 @@ open class GitHubUpdateManager @Inject constructor(
     }
 
     fun installDownloadedApk() {
-        val file = downloadedApkFile()
+        installApk(downloadedApkFile())
+    }
+
+    /**
+     * Установка APK через системный PackageInstaller.Session.
+     * Статус приходит в [UpdateInstallReceiver]; при сбое создания сессии —
+     * fallback на ACTION_VIEW + FileProvider.
+     */
+    fun installApk(file: File) {
         if (!file.exists() || file.length() == 0L) {
-            Log.e(TAG, "installDownloadedApk: apk missing or empty")
+            Log.e(TAG, "installApk: apk missing or empty")
             return
         }
+        try {
+            val installer = context.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                params.setRequireUserAction(
+                    PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
+                )
+            }
+            val sessionId = installer.createSession(params)
+            installer.openSession(sessionId).use { session ->
+                val size = file.length()
+                session.openWrite("update.apk", 0, size).use { out ->
+                    file.inputStream().use { input -> input.copyTo(out) }
+                    session.fsync(out)
+                }
+                val statusIntent = Intent(context, UpdateInstallReceiver::class.java).apply {
+                    putExtra(UpdateInstallReceiver.EXTRA_APK_PATH, file.absolutePath)
+                }
+                val pendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    sessionId,
+                    statusIntent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                session.commit(pendingIntent.intentSender)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "installApk session failed, fallback to ACTION_VIEW", e)
+            installViaViewIntent(file)
+        }
+    }
+
+    private fun installViaViewIntent(file: File) {
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",

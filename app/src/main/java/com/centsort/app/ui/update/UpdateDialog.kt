@@ -31,6 +31,7 @@ fun UpdateDialog(
     val progress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val permissionRequired by viewModel.permissionRequired.collectAsStateWithLifecycle()
     val downloadError by viewModel.downloadError.collectAsStateWithLifecycle()
+    val installReady by viewModel.installReady.collectAsStateWithLifecycle()
     val p = progress
     val downloading = p != null && p >= 0
     val failed = p == -1
@@ -98,7 +99,12 @@ fun UpdateDialog(
                     contentColor = MaterialTheme.colorScheme.onSecondary
                 )
             ) {
-                Text(stringResource(R.string.update_dialog_download))
+                Text(
+                    stringResource(
+                        if (installReady) R.string.update_install_now
+                        else R.string.update_dialog_download
+                    )
+                )
             }
         },
         dismissButton = {

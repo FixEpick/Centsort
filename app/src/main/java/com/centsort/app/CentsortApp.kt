@@ -15,7 +15,9 @@ import com.centsort.app.notifications.RecurringNotifications
 import com.centsort.app.update.GitHubUpdateManager
 import com.centsort.app.update.UpdateBus
 import com.centsort.app.update.UpdateCheckResult
+import com.centsort.app.update.UpdateNotifications
 import com.centsort.app.widget.WidgetUpdater
+import com.centsort.app.work.AutoUpdateScheduler
 import com.centsort.app.work.RecurringWorkScheduler
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -56,6 +58,12 @@ class CentsortApp : Application(), Configuration.Provider {
 
     @Inject
     lateinit var settingsDataStore: SettingsDataStore
+
+    @Inject
+    lateinit var updateNotifications: UpdateNotifications
+
+    @Inject
+    lateinit var autoUpdateScheduler: AutoUpdateScheduler
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -99,7 +107,9 @@ class CentsortApp : Application(), Configuration.Provider {
         backupNotifications.ensureChannel()
         budgetNotifications.ensureChannel()
         recurringNotifications.ensureChannel()
+        updateNotifications.ensureChannel()
         recurringWorkScheduler.ensureScheduled()
+        autoUpdateScheduler.ensureScheduled()
         widgetUpdater.start()
         applicationScope.launch {
             runCatching { DefaultDataSeed.seedIfEmpty(centsortDatabase) }

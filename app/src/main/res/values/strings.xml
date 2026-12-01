@@ -266,6 +266,14 @@
     <string name="update_downloading">Downloading update… %1$d%%</string>
     <string name="update_download_failed">Failed to download update</string>
     <string name="update_permission_hint">Allow installation from unknown sources in system settings</string>
+    <string name="update_auto_download">Auto-download updates over Wi-Fi</string>
+    <string name="update_install_now">Install now</string>
+    <string name="update_install_success">Update installed</string>
+    <string name="update_install_failed_detail">Update installation failed: %1$s</string>
+    <string name="notification_channel_updates_name">App updates</string>
+    <string name="notification_channel_updates_desc">Notifies when an app update is ready to install</string>
+    <string name="notification_update_ready_title">Update available</string>
+    <string name="notification_update_ready_text">Centsort v%1$s is ready to install — tap to install</string>
     <string name="recurring_title">Regular payments</string>
     <string name="recurring_settings_subtitle">Subscriptions and recurring charges</string>
     <string name="recurring_add">Add regular payment</string>

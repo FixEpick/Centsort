@@ -267,6 +267,14 @@
     <string name="update_downloading">Загрузка обновления… %1$d%%</string>
     <string name="update_download_failed">Не удалось скачать обновление</string>
     <string name="update_permission_hint">Разрешите установку из неизвестных источников в настройках системы</string>
+    <string name="update_auto_download">Автоматически скачивать обновления по Wi-Fi</string>
+    <string name="update_install_now">Установить сейчас</string>
+    <string name="update_install_success">Обновление установлено</string>
+    <string name="update_install_failed_detail">Не удалось установить обновление: %1$s</string>
+    <string name="notification_channel_updates_name">Обновления приложения</string>
+    <string name="notification_channel_updates_desc">Уведомляет, когда обновление готово к установке</string>
+    <string name="notification_update_ready_title">Доступно обновление</string>
+    <string name="notification_update_ready_text">Centsort v%1$s готов к установке — нажмите для установки</string>
     <string name="recurring_title">Регулярные платежи</string>
     <string name="recurring_settings_subtitle">Подписки и регулярные списания</string>
     <string name="recurring_add">Добавить регулярный платёж</string>

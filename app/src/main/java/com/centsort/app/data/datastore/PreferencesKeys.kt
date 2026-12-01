@@ -19,6 +19,7 @@ object PreferencesKeys {
     val BUDGET_ALERTS_NOTIFIED = stringSetPreferencesKey("budget_alerts_notified")
     val INSIGHTS_ENABLED = booleanPreferencesKey("insights_enabled")
     val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
+    val AUTO_UPDATE_DOWNLOAD = booleanPreferencesKey("auto_update_download")
     val FAMILY_ENABLED = booleanPreferencesKey("family_enabled")
     val FAMILY_AUTHOR = stringPreferencesKey("family_author")
     val FAMILY_PASSWORD = stringPreferencesKey("family_password")

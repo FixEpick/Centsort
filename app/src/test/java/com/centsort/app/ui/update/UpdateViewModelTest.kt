@@ -2,6 +2,7 @@ package com.centsort.app.ui.update
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.centsort.app.data.datastore.SettingsDataStore
 import com.centsort.app.update.GitHubUpdateManager
 import com.centsort.app.update.UpdateBus
 import com.centsort.app.update.UpdateCheckResult
@@ -46,7 +47,7 @@ class UpdateViewModelTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         manager = FakeManager(context)
         bus = UpdateBus()
-        viewModel = UpdateViewModel(manager, bus)
+        viewModel = UpdateViewModel(manager, bus, SettingsDataStore(context))
     }
 
     @After

@@ -159,6 +159,16 @@ class SettingsDataStore @Inject constructor(
         }
     }
 
+    val autoDownloadUpdates: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[PreferencesKeys.AUTO_UPDATE_DOWNLOAD] ?: true
+    }
+
+    suspend fun setAutoDownloadUpdates(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[PreferencesKeys.AUTO_UPDATE_DOWNLOAD] = enabled
+        }
+    }
+
     val familySettings: Flow<FamilySettings> = dataStore.data.map { prefs ->
         FamilySettings(
             enabled = prefs[PreferencesKeys.FAMILY_ENABLED] ?: false,
