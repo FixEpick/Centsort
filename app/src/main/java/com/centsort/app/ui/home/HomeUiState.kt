@@ -2,6 +2,7 @@ package com.centsort.app.ui.home
 
 import com.centsort.app.domain.model.Account
 import com.centsort.app.domain.model.BudgetProgress
+import com.centsort.app.domain.model.Insight
 import com.centsort.app.domain.model.RecurringPayment
 import com.centsort.app.domain.model.Transfer
 import com.centsort.app.domain.model.Transaction
@@ -35,7 +36,11 @@ data class HomeUiState(
     val isLoading: Boolean = true,
     val pendingDeleteIds: Set<String> = emptySet(),
     val pendingDelete: HomeItem? = null,
-    val recurringPayments: List<RecurringPayment> = emptyList()
+    val partnerAuthors: List<String> = emptyList(),
+    val myAuthorName: String? = null,
+    val selectedAuthorFilter: String? = null,
+    val recurringPayments: List<RecurringPayment> = emptyList(),
+    val insights: List<Insight> = emptyList()
 )
 
 data class DayGroup(

@@ -101,6 +101,15 @@ fun TransactionRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            transaction.authorName?.takeIf { it.isNotBlank() }?.let { author ->
+                Text(
+                    text = author,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Spacer(modifier = Modifier.width(8.dp))
         if (transaction.receiptId != null) {

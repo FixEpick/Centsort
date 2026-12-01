@@ -25,6 +25,15 @@ data class BackupSettings(
     val lastNotifiedAt: Long?
 )
 
+data class FamilySettings(
+    val enabled: Boolean,
+    val authorName: String?,
+    val password: String?,
+    val syncMethod: String?,
+    val folderUri: String?,
+    val seenFiles: Set<String>
+)
+
 data class UserPreferences(
     val pinHash: String?,
     val biometricEnabled: Boolean,
@@ -117,6 +126,16 @@ class SettingsDataStore @Inject constructor(
         }
     }
 
+    val insightsEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[PreferencesKeys.INSIGHTS_ENABLED] ?: true
+    }
+
+    suspend fun setInsightsEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[PreferencesKeys.INSIGHTS_ENABLED] = enabled
+        }
+    }
+
     suspend fun getNotifiedBudgetAlerts(): Set<String> {
         val prefs = dataStore.data.first()
         return prefs[PreferencesKeys.BUDGET_ALERTS_NOTIFIED] ?: emptySet()
@@ -137,6 +156,58 @@ class SettingsDataStore @Inject constructor(
     suspend fun setLastUpdateCheckAt(ts: Long) {
         dataStore.edit { prefs ->
             prefs[PreferencesKeys.LAST_UPDATE_CHECK_AT] = ts
+        }
+    }
+
+    val familySettings: Flow<FamilySettings> = dataStore.data.map { prefs ->
+        FamilySettings(
+            enabled = prefs[PreferencesKeys.FAMILY_ENABLED] ?: false,
+            authorName = prefs[PreferencesKeys.FAMILY_AUTHOR],
+            password = prefs[PreferencesKeys.FAMILY_PASSWORD],
+            syncMethod = prefs[PreferencesKeys.FAMILY_SYNC_METHOD],
+            folderUri = prefs[PreferencesKeys.FAMILY_FOLDER_URI],
+            seenFiles = prefs[PreferencesKeys.FAMILY_SEEN_FILES] ?: emptySet()
+        )
+    }
+
+    suspend fun setFamilyEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[PreferencesKeys.FAMILY_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setFamilyAuthor(name: String?) {
+        dataStore.edit { prefs ->
+            if (name == null) prefs.remove(PreferencesKeys.FAMILY_AUTHOR)
+            else prefs[PreferencesKeys.FAMILY_AUTHOR] = name
+        }
+    }
+
+    suspend fun setFamilyPassword(password: String?) {
+        dataStore.edit { prefs ->
+            if (password == null) prefs.remove(PreferencesKeys.FAMILY_PASSWORD)
+            else prefs[PreferencesKeys.FAMILY_PASSWORD] = password
+        }
+    }
+
+    suspend fun setFamilySyncMethod(method: String?) {
+        dataStore.edit { prefs ->
+            if (method == null) prefs.remove(PreferencesKeys.FAMILY_SYNC_METHOD)
+            else prefs[PreferencesKeys.FAMILY_SYNC_METHOD] = method
+        }
+    }
+
+    suspend fun setFamilyFolderUri(uri: String?) {
+        dataStore.edit { prefs ->
+            if (uri == null) prefs.remove(PreferencesKeys.FAMILY_FOLDER_URI)
+            else prefs[PreferencesKeys.FAMILY_FOLDER_URI] = uri
+        }
+    }
+
+    suspend fun markFamilyFileSeen(key: String) {
+        dataStore.edit { prefs ->
+            val current = prefs[PreferencesKeys.FAMILY_SEEN_FILES] ?: emptySet()
+            prefs[PreferencesKeys.FAMILY_SEEN_FILES] = current + key
         }
     }
 

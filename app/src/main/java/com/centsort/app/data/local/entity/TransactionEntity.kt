@@ -50,6 +50,10 @@ data class TransactionEntity(
     val receiptId: String?,
     @ColumnInfo(name = "account_id")
     val accountId: String,
+    @ColumnInfo(name = "author_name")
+    val authorName: String? = null,
+    @ColumnInfo(name = "is_deleted")
+    val isDeleted: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long
 )

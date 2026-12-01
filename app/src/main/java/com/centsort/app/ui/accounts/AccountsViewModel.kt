@@ -67,7 +67,8 @@ class AccountsViewModel @Inject constructor(
         type: AccountType,
         initialBalanceKopecks: Long,
         color: Long,
-        icon: String
+        icon: String,
+        isShared: Boolean = true
     ) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
@@ -79,7 +80,8 @@ class AccountsViewModel @Inject constructor(
                     type = type,
                     initialBalanceKopecks = initialBalanceKopecks,
                     color = color,
-                    icon = icon
+                    icon = icon,
+                    isShared = isShared
                 )
                 is AccountDialog.Edit -> {
                     val updated = current.account.copy(
@@ -87,7 +89,8 @@ class AccountsViewModel @Inject constructor(
                         type = type,
                         initialBalanceKopecks = initialBalanceKopecks,
                         color = color,
-                        icon = icon
+                        icon = icon,
+                        isShared = isShared
                     )
                     accountRepository.update(updated).map { updated }
                 }

@@ -11,6 +11,7 @@ import com.centsort.app.data.local.entity.CategoryEntity
 import com.centsort.app.data.local.entity.LineItemEntity
 import com.centsort.app.data.local.entity.ReceiptEntity
 import com.centsort.app.data.local.entity.RecurringPaymentEntity
+import com.centsort.app.data.local.entity.SavingsGoalEntity
 import com.centsort.app.data.local.entity.TransferEntity
 import com.centsort.app.data.local.entity.TransactionEntity
 import com.centsort.app.domain.model.AccountType
@@ -106,6 +107,7 @@ class BackupImporter @Inject constructor(
         val accounts: List<AccountEntity>,
         val transfers: List<TransferEntity>,
         val recurring: List<RecurringPaymentEntity>,
+        val goals: List<SavingsGoalEntity>,
         val errors: List<ImportError>
     )
 
@@ -130,7 +132,7 @@ class BackupImporter @Inject constructor(
         val metaText = entries[BackupFormat.FILE_META]
             ?: throw ImportException.BadHeader(BackupFormat.FILE_META)
         val meta = parseMeta(metaText)
-        if (meta.schemaVersion !in 1..3) {
+        if (meta.schemaVersion !in 1..5) {
             throw ImportException.UnsupportedSchema(meta.schemaVersion)
         }
 
@@ -144,8 +146,9 @@ class BackupImporter @Inject constructor(
         val accounts = parseAccounts(entries[BackupFormat.FILE_ACCOUNTS], errors)
         val transfers = parseTransfers(entries[BackupFormat.FILE_TRANSFERS], errors)
         val recurring = parseRecurring(entries[BackupFormat.FILE_RECURRING], errors)
+        val goals = parseGoals(entries[BackupFormat.FILE_GOALS], errors)
 
-        return ParsedArchive(meta, categories, transactions, receipts, lineItems, budgets, accounts, transfers, recurring, errors)
+        return ParsedArchive(meta, categories, transactions, receipts, lineItems, budgets, accounts, transfers, recurring, goals, errors)
     }
 
     private fun parseMeta(text: String): BackupMeta {
@@ -169,7 +172,8 @@ class BackupImporter @Inject constructor(
         expectedHeader: String,
         content: String?,
         errors: MutableList<ImportError>,
-        optional: Boolean = false
+        optional: Boolean = false,
+        altHeader: String? = null
     ): List<List<String>> {
         if (content == null) {
             if (!optional) {
@@ -178,7 +182,8 @@ class BackupImporter @Inject constructor(
             return emptyList()
         }
         val lines = CsvUtil.readAllLines(content.reader().buffered())
-        if (lines.isEmpty() || lines[0].joinToString(";") != expectedHeader) {
+        val header = lines.firstOrNull()?.joinToString(";")
+        if (lines.isEmpty() || (header != expectedHeader && header != altHeader)) {
             throw ImportException.BadHeader(file)
         }
         return lines.drop(1)
@@ -262,9 +267,10 @@ class BackupImporter @Inject constructor(
             throw ImportException.BadHeader(BackupFormat.FILE_TRANSACTIONS)
         }
         val header = lines[0].joinToString(";")
-        val isV2 = header == BackupFormat.HEADER_TRANSACTIONS
-        val isV1 = header == BackupFormat.HEADER_TRANSACTIONS.replace(";account_id", "")
-        if (!isV2 && !isV1) {
+        val isV5 = header == BackupFormat.HEADER_TRANSACTIONS
+        val isV4 = header == BackupFormat.HEADER_TRANSACTIONS_V4
+        val isV1 = header == BackupFormat.HEADER_TRANSACTIONS_V4.replace(";account_id", "")
+        if (!isV5 && !isV4 && !isV1) {
             throw ImportException.BadHeader(BackupFormat.FILE_TRANSACTIONS)
         }
         val rows = lines.drop(1)
@@ -272,7 +278,7 @@ class BackupImporter @Inject constructor(
         rows.forEachIndexed { idx, cols ->
             val line = idx + 2
             try {
-                if (isV2 && cols.size >= 11) {
+                if ((isV5 || isV4) && cols.size >= 11) {
                     result.add(
                         TransactionEntity(
                             id = cols[0],
@@ -284,6 +290,8 @@ class BackupImporter @Inject constructor(
                             source = TransactionSource.valueOf(cols[6]),
                             receiptId = cols[7].ifEmpty { null },
                             accountId = cols[8].ifEmpty { null } ?: CentsortDatabase.DEFAULT_ACCOUNT_ID,
+                            authorName = if (isV5 && cols.size > 11) cols[11].ifEmpty { null } else null,
+                            isDeleted = isV5 && cols.size > 12 && cols[12] == "1",
                             createdAt = cols[9].toLong(),
                             updatedAt = cols[10].toLong()
                         )
@@ -377,7 +385,10 @@ class BackupImporter @Inject constructor(
         content: String?,
         errors: MutableList<ImportError>
     ): List<AccountEntity> {
-        val rows = csvRows(BackupFormat.FILE_ACCOUNTS, BackupFormat.HEADER_ACCOUNTS, content, errors, optional = true)
+        val rows = csvRows(
+            BackupFormat.FILE_ACCOUNTS, BackupFormat.HEADER_ACCOUNTS, content, errors,
+            optional = true, altHeader = BackupFormat.HEADER_ACCOUNTS_V4
+        )
         val result = mutableListOf<AccountEntity>()
         rows.forEachIndexed { idx, cols ->
             val line = idx + 2
@@ -394,6 +405,7 @@ class BackupImporter @Inject constructor(
                         sortOrder = cols[6].toInt(),
                         isArchived = cols[7] == "1",
                         isSystem = cols[8] == "1",
+                        isShared = cols.size <= 11 || cols[11] != "0",
                         createdAt = cols[9].toLong(),
                         updatedAt = cols[10].toLong()
                     )
@@ -470,6 +482,38 @@ class BackupImporter @Inject constructor(
         return result
     }
 
+    private fun parseGoals(
+        content: String?,
+        errors: MutableList<ImportError>
+    ): List<SavingsGoalEntity> {
+        // Опциональный файл: бэкапы до schema v4 его не содержат
+        val rows = csvRows(BackupFormat.FILE_GOALS, BackupFormat.HEADER_GOALS, content, errors, optional = true)
+        val result = mutableListOf<SavingsGoalEntity>()
+        rows.forEachIndexed { idx, cols ->
+            val line = idx + 2
+            try {
+                if (cols.size < 10) throw IllegalArgumentException("too few columns")
+                result.add(
+                    SavingsGoalEntity(
+                        id = cols[0],
+                        name = cols[1],
+                        targetKopecks = cols[2].toLong(),
+                        savedKopecks = cols[3].toLong(),
+                        targetEpochDay = cols[4].ifEmpty { null }?.toLong(),
+                        accountId = cols[5].ifEmpty { null },
+                        icon = cols[6],
+                        color = cols[7].toLong(),
+                        createdAt = cols[8].toLong(),
+                        updatedAt = cols[9].toLong()
+                    )
+                )
+            } catch (e: Exception) {
+                errors.add(ImportError(BackupFormat.FILE_GOALS, line, e.message ?: "parse error"))
+            }
+        }
+        return result
+    }
+
     // ── Preview ──────────────────────────────────────────────────────
 
     private suspend fun buildPreview(archive: ParsedArchive): ImportPreview {
@@ -481,6 +525,7 @@ class BackupImporter @Inject constructor(
         val existingAccountIds = db.accountDao().getAll().map { it.id }.toSet()
         val existingTransferIds = db.transferDao().getAll().map { it.id }.toSet()
         val existingRecurringIds = db.recurringPaymentDao().getAll().map { it.id }.toSet()
+        val existingGoalIds = db.savingsGoalDao().getAll().map { it.id }.toSet()
 
         fun countTable(
             file: String,
@@ -502,7 +547,8 @@ class BackupImporter @Inject constructor(
             "budgets" to countTable(BackupFormat.FILE_BUDGETS, archive.budgets.size, existingBudgetIds, archive.budgets.map { it.id }),
             "accounts" to countTable(BackupFormat.FILE_ACCOUNTS, archive.accounts.size, existingAccountIds, archive.accounts.map { it.id }),
             "transfers" to countTable(BackupFormat.FILE_TRANSFERS, archive.transfers.size, existingTransferIds, archive.transfers.map { it.id }),
-            "recurring_payments" to countTable(BackupFormat.FILE_RECURRING, archive.recurring.size, existingRecurringIds, archive.recurring.map { it.id })
+            "recurring_payments" to countTable(BackupFormat.FILE_RECURRING, archive.recurring.size, existingRecurringIds, archive.recurring.map { it.id }),
+            "savings_goals" to countTable(BackupFormat.FILE_GOALS, archive.goals.size, existingGoalIds, archive.goals.map { it.id })
         )
 
         return ImportPreview(archive.meta, counts, archive.errors)
@@ -536,6 +582,9 @@ class BackupImporter @Inject constructor(
         if (archive.recurring.isNotEmpty()) {
             db.recurringPaymentDao().insertAll(archive.recurring)
         }
+        if (archive.goals.isNotEmpty()) {
+            db.savingsGoalDao().insertAll(archive.goals)
+        }
 
         return ImportResult(
             inserted = mapOf(
@@ -546,7 +595,8 @@ class BackupImporter @Inject constructor(
                 "budgets" to archive.budgets.size,
                 "accounts" to archive.accounts.size,
                 "transfers" to archive.transfers.size,
-                "recurring_payments" to archive.recurring.size
+                "recurring_payments" to archive.recurring.size,
+                "savings_goals" to archive.goals.size
             ),
             skipped = emptyMap(),
             errors = archive.errors,
@@ -559,12 +609,12 @@ class BackupImporter @Inject constructor(
         val inserted = mutableMapOf(
             "categories" to 0, "transactions" to 0, "receipts" to 0,
             "line_items" to 0, "budgets" to 0, "accounts" to 0, "transfers" to 0,
-            "recurring_payments" to 0
+            "recurring_payments" to 0, "savings_goals" to 0
         )
         val skipped = mutableMapOf(
             "categories" to 0, "transactions" to 0, "receipts" to 0,
             "line_items" to 0, "budgets" to 0, "accounts" to 0, "transfers" to 0,
-            "recurring_payments" to 0
+            "recurring_payments" to 0, "savings_goals" to 0
         )
 
         // Accounts
@@ -734,6 +784,25 @@ class BackupImporter @Inject constructor(
         if (recurringToInsert.isNotEmpty()) {
             db.recurringPaymentDao().insertAll(recurringToInsert)
             inserted["recurring_payments"] = recurringToInsert.size
+        }
+
+        // Savings goals: дедуп по id, accountId валидируется (несуществующий → null)
+        val existingGoalIds = db.savingsGoalDao().getAll().map { it.id }.toSet()
+        val goalsToInsert = archive.goals.filter { g ->
+            if (g.id in existingGoalIds) {
+                skipped["savings_goals"] = skipped.getValue("savings_goals") + 1
+                false
+            } else {
+                true
+            }
+        }.map { g ->
+            g.copy(
+                accountId = g.accountId?.takeIf { db.accountDao().getById(it) != null }
+            )
+        }
+        if (goalsToInsert.isNotEmpty()) {
+            db.savingsGoalDao().insertAll(goalsToInsert)
+            inserted["savings_goals"] = goalsToInsert.size
         }
 
         return ImportResult(inserted, skipped, errors, createdCategories)

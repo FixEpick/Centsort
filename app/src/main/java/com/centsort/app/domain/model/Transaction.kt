@@ -16,6 +16,7 @@ data class Transaction(
     val source: TransactionSource,
     val receiptId: String?,
     val accountId: String,
+    val authorName: String? = null,
     val createdAt: Long,
     val updatedAt: Long
 )

@@ -17,6 +17,7 @@ fun TransactionWithCategory.toDomain(): Transaction = Transaction(
     source = source,
     receiptId = receiptId,
     accountId = accountId,
+    authorName = authorName,
     createdAt = createdAt,
     updatedAt = updatedAt
 )
@@ -31,6 +32,7 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     source = source,
     receiptId = receiptId,
     accountId = accountId,
+    authorName = authorName,
     createdAt = createdAt,
     updatedAt = updatedAt
 )

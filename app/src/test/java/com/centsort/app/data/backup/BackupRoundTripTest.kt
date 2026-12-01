@@ -8,6 +8,7 @@ import com.centsort.app.data.datastore.SettingsDataStore
 import com.centsort.app.data.local.CentsortDatabase
 import com.centsort.app.data.local.entity.AccountEntity
 import com.centsort.app.data.local.entity.CategoryEntity
+import com.centsort.app.data.local.entity.SavingsGoalEntity
 import com.centsort.app.data.local.entity.RecurringPaymentEntity
 import com.centsort.app.data.local.entity.TransactionEntity
 import com.centsort.app.data.local.model.CategoryType
@@ -103,6 +104,15 @@ class BackupRoundTripTest {
                 createdAt = now, updatedAt = now
             )
         )
+        database.savingsGoalDao().insert(
+            SavingsGoalEntity(
+                id = "goal-1", name = "Vacation", targetKopecks = 100_000L,
+                savedKopecks = 25_000L, targetEpochDay = null,
+                accountId = CentsortDatabase.DEFAULT_ACCOUNT_ID,
+                icon = "savings", color = 0L,
+                createdAt = now, updatedAt = now
+            )
+        )
     }
 
     private fun zipBytes(entries: Map<String, String>): ByteArray {
@@ -165,7 +175,7 @@ class BackupRoundTripTest {
         assertTrue(categoriesCsv.contains(';'))
 
         val meta = entries.getValue(BackupFormat.FILE_META)
-        assertTrue(meta.contains("\"schema_version\":3"))
+        assertTrue(meta.contains("\"schema_version\":5"))
     }
 
     @Test
@@ -187,6 +197,8 @@ class BackupRoundTripTest {
             assertEquals(1, db2.categoryDao().getAll().size)
             assertEquals(1, db2.transactionDao().getAll().size)
             assertEquals("cat-1", db2.transactionDao().getAll()[0].categoryId)
+            assertEquals(1, db2.savingsGoalDao().getAll().size)
+            assertEquals(25_000L, db2.savingsGoalDao().getAll()[0].savedKopecks)
         } finally {
             db2.close()
         }
@@ -298,7 +310,7 @@ class BackupRoundTripTest {
 
         val entries = readZip(baos.toByteArray())
         assertNotNull(entries[BackupFormat.FILE_RECURRING])
-        assertTrue(entries.getValue(BackupFormat.FILE_META).contains("\"schema_version\":3"))
+        assertTrue(entries.getValue(BackupFormat.FILE_META).contains("\"schema_version\":5"))
 
         val db2 = newDb()
         try {

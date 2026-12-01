@@ -17,6 +17,17 @@ data class CategorySum(
     val total: Long
 )
 
+data class CategoryMonthSum(
+    val categoryId: String,
+    val yearMonth: String,
+    val total: Long
+)
+
+data class ExpenseStats(
+    val expenseCount: Int,
+    val expenseTotal: Long
+)
+
 data class TransactionWithCategory(
     val id: String,
     val type: TransactionType,
@@ -28,6 +39,8 @@ data class TransactionWithCategory(
     val receiptId: String?,
     @ColumnInfo(name = "account_id")
     val accountId: String,
+    @ColumnInfo(name = "author_name")
+    val authorName: String?,
     val createdAt: Long,
     val updatedAt: Long,
     val categoryName: String,
@@ -51,6 +64,7 @@ interface TransactionDao {
 
     @Query(
         "SELECT * FROM transactions WHERE dateEpochDay BETWEEN :startDay AND :endDay " +
+            "AND is_deleted = 0 " +
             "AND (:accountId IS NULL OR account_id = :accountId) " +
             "ORDER BY dateEpochDay DESC, createdAt DESC"
     )
@@ -59,6 +73,7 @@ interface TransactionDao {
     @Query(
         "SELECT SUM(amountKopecks) FROM transactions " +
             "WHERE type = :type AND dateEpochDay BETWEEN :startDay AND :endDay " +
+            "AND is_deleted = 0 " +
             "AND (:accountId IS NULL OR account_id = :accountId)"
     )
     suspend fun sumByTypeBetween(type: TransactionType, startDay: Long, endDay: Long, accountId: String? = null): Long?
@@ -66,6 +81,7 @@ interface TransactionDao {
     @Query(
         "SELECT categoryId, COALESCE(SUM(amountKopecks), 0) AS total FROM transactions " +
             "WHERE type = :type AND dateEpochDay BETWEEN :startDay AND :endDay " +
+            "AND is_deleted = 0 " +
             "AND (:accountId IS NULL OR account_id = :accountId) " +
             "GROUP BY categoryId"
     )
@@ -80,6 +96,7 @@ interface TransactionDao {
         "SELECT t.*, c.name AS categoryName, c.color AS categoryColor, c.icon AS categoryIcon " +
             "FROM transactions t INNER JOIN categories c ON t.categoryId = c.id " +
             "WHERE t.dateEpochDay BETWEEN :startDay AND :endDay " +
+            "AND t.is_deleted = 0 " +
             "AND (:accountId IS NULL OR t.account_id = :accountId) " +
             "ORDER BY t.dateEpochDay DESC, t.createdAt DESC"
     )
@@ -88,6 +105,7 @@ interface TransactionDao {
     @Query(
         "SELECT COALESCE(SUM(amountKopecks), 0) FROM transactions " +
             "WHERE type = 'EXPENSE' AND categoryId = :categoryId " +
+            "AND is_deleted = 0 " +
             "AND dateEpochDay BETWEEN :startDay AND :endDay"
     )
     suspend fun sumExpenseByCategoryBetween(
@@ -99,6 +117,7 @@ interface TransactionDao {
     @Query(
         "SELECT COALESCE(SUM(amountKopecks), 0) FROM transactions " +
             "WHERE type = 'EXPENSE' AND categoryId = :categoryId " +
+            "AND is_deleted = 0 " +
             "AND dateEpochDay BETWEEN :startDay AND :endDay"
     )
     fun observeExpenseSumByCategoryBetween(
@@ -109,20 +128,54 @@ interface TransactionDao {
 
     @Query(
         "SELECT COALESCE(SUM(amountKopecks), 0) FROM transactions " +
-            "WHERE type = 'INCOME' AND account_id = :accountId"
+            "WHERE type = 'INCOME' AND account_id = :accountId AND is_deleted = 0"
     )
     suspend fun sumIncomeByAccount(accountId: String): Long
 
     @Query(
         "SELECT COALESCE(SUM(amountKopecks), 0) FROM transactions " +
-            "WHERE type = 'EXPENSE' AND account_id = :accountId"
+            "WHERE type = 'EXPENSE' AND account_id = :accountId AND is_deleted = 0"
     )
     suspend fun sumExpenseByAccount(accountId: String): Long
 
-    @Query("SELECT * FROM transactions WHERE dateEpochDay BETWEEN :startDay AND :endDay")
+    @Query(
+        "SELECT categoryId, " +
+            "strftime('%Y-%m', dateEpochDay * 86400, 'unixepoch') AS yearMonth, " +
+            "COALESCE(SUM(amountKopecks), 0) AS total FROM transactions " +
+            "WHERE type = 'EXPENSE' AND is_deleted = 0 " +
+            "AND dateEpochDay BETWEEN :startDay AND :endDay " +
+            "GROUP BY categoryId, yearMonth"
+    )
+    fun observeExpenseSumsByCategoryMonth(
+        startDay: Long,
+        endDay: Long
+    ): Flow<List<CategoryMonthSum>>
+
+    @Query(
+        "SELECT COUNT(*) FROM transactions " +
+            "WHERE type = 'EXPENSE' AND is_deleted = 0 " +
+            "AND dateEpochDay BETWEEN :startDay AND :endDay"
+    )
+    suspend fun countExpenseBetween(startDay: Long, endDay: Long): Int
+
+    @Query(
+        "SELECT COALESCE(SUM(amountKopecks), 0) FROM transactions " +
+            "WHERE type = 'EXPENSE' AND is_deleted = 0 " +
+            "AND dateEpochDay BETWEEN :startDay AND :endDay"
+    )
+    suspend fun sumExpenseBetween(startDay: Long, endDay: Long): Long
+
+    @Query(
+        "SELECT COUNT(*) AS expenseCount, COALESCE(SUM(amountKopecks), 0) AS expenseTotal " +
+            "FROM transactions WHERE type = 'EXPENSE' AND is_deleted = 0 " +
+            "AND dateEpochDay BETWEEN :startDay AND :endDay"
+    )
+    fun observeExpenseStatsBetween(startDay: Long, endDay: Long): Flow<List<ExpenseStats>>
+
+    @Query("SELECT * FROM transactions WHERE dateEpochDay BETWEEN :startDay AND :endDay AND is_deleted = 0")
     fun observeAllBetween(startDay: Long, endDay: Long): Flow<List<TransactionEntity>>
 
-    @Query("SELECT COUNT(*) FROM transactions")
+    @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0")
     suspend fun count(): Int
 
     @Query("SELECT * FROM transactions")
@@ -131,7 +184,7 @@ interface TransactionDao {
     /** Кандидаты на дубликат: та же дата + сумма + тип. */
     @Query(
         "SELECT * FROM transactions WHERE dateEpochDay = :day " +
-            "AND amountKopecks = :amount AND type = :type"
+            "AND amountKopecks = :amount AND type = :type AND is_deleted = 0"
     )
     suspend fun findByDateAmountType(
         day: Long,
@@ -141,7 +194,7 @@ interface TransactionDao {
 
     /** Самая частая категория для транзакций с точно такой же заметкой (магазином). */
     @Query(
-        "SELECT categoryId FROM transactions WHERE note = :note " +
+        "SELECT categoryId FROM transactions WHERE note = :note AND is_deleted = 0 " +
             "GROUP BY categoryId ORDER BY COUNT(*) DESC LIMIT 1"
     )
     suspend fun findTopCategoryIdByNote(note: String): String?

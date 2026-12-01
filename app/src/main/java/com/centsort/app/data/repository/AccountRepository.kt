@@ -77,7 +77,8 @@ class AccountRepository @Inject constructor(
         type: AccountType,
         initialBalanceKopecks: Long,
         color: Long,
-        icon: String
+        icon: String,
+        isShared: Boolean = true
     ): Result<Account> {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("empty name"))
@@ -95,6 +96,7 @@ class AccountRepository @Inject constructor(
                 sortOrder = maxSort + 10,
                 isArchived = false,
                 isSystem = false,
+                isShared = isShared,
                 createdAt = now,
                 updatedAt = now
             )
@@ -119,6 +121,7 @@ class AccountRepository @Inject constructor(
                     initialBalanceKopecks = account.initialBalanceKopecks,
                     color = account.color,
                     icon = account.icon,
+                    isShared = account.isShared,
                     updatedAt = System.currentTimeMillis()
                 )
             )

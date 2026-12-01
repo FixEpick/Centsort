@@ -2,6 +2,7 @@ package com.centsort.app.ui.accounts.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,7 +58,7 @@ private fun parseInitialBalance(input: String): Long? {
 fun AccountEditDialog(
     dialog: AccountDialog,
     onDismiss: () -> Unit,
-    onSave: (name: String, type: AccountType, initialBalanceKopecks: Long, color: Long, icon: String) -> Unit
+    onSave: (name: String, type: AccountType, initialBalanceKopecks: Long, color: Long, icon: String, isShared: Boolean) -> Unit
 ) {
     val editing = (dialog as? AccountDialog.Edit)?.account
     var name by remember(dialog) { mutableStateOf(editing?.name ?: "") }
@@ -71,6 +73,7 @@ fun AccountEditDialog(
         )
     }
     var icon by remember(dialog) { mutableStateOf(editing?.icon ?: "account_balance_wallet") }
+    var isShared by remember(dialog) { mutableStateOf(editing?.isShared ?: true) }
     var color by remember(dialog) { mutableStateOf(editing?.color ?: categoryPalette.first()) }
 
     val nameBlank = name.isBlank()
@@ -155,7 +158,7 @@ fun AccountEditDialog(
                 onClick = {
                     val kopecks = parseInitialBalance(initialBalanceInput)
                     if (kopecks != null) {
-                        onSave(name, type, kopecks, color, icon)
+                        onSave(name, type, kopecks, color, icon, isShared)
                     }
                 },
                 enabled = canSave,

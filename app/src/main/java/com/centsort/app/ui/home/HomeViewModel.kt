@@ -2,12 +2,14 @@ package com.centsort.app.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.centsort.app.data.datastore.SettingsDataStore
 import com.centsort.app.data.local.dao.CategorySum
 import com.centsort.app.data.local.entity.LineItemEntity
 import com.centsort.app.data.local.entity.ReceiptEntity
 import com.centsort.app.data.local.model.TransactionType
 import com.centsort.app.data.repository.AccountRepository
 import com.centsort.app.data.repository.BudgetRepository
+import com.centsort.app.data.repository.InsightsRepository
 import com.centsort.app.data.repository.ReceiptRepository
 import com.centsort.app.data.repository.RecurringPaymentRepository
 import com.centsort.app.data.repository.TransactionRepository
@@ -43,11 +45,15 @@ class HomeViewModel @Inject constructor(
     private val accountRepository: AccountRepository,
     private val receiptRepository: ReceiptRepository,
     private val recurringPaymentRepository: RecurringPaymentRepository,
-    private val pendingDeleteBus: PendingDeleteBus
+    private val insightsRepository: InsightsRepository,
+    private val pendingDeleteBus: PendingDeleteBus,
+    private val dataStore: SettingsDataStore
 ) : ViewModel() {
 
     private val selectedMonth = MutableStateFlow(YearMonth.now())
     private val selectedAccountId = MutableStateFlow<String?>(null)
+    private val authorFilter = MutableStateFlow<String?>(null)
+    private val myAuthorName = MutableStateFlow<String?>(null)
     private val pendingDeleteIds = MutableStateFlow<Set<String>>(emptySet())
     private val pendingDeleteItem = MutableStateFlow<HomeItem?>(null)
     private val detailsState = MutableStateFlow<ReceiptDetailsState?>(null)
@@ -64,7 +70,7 @@ class HomeViewModel @Inject constructor(
         val accountId: String?
     )
 
-    val uiState: StateFlow<HomeUiState> = combine(
+    private val monthDataFlow = combine(
         selectedMonth,
         selectedAccountId
     ) { month, accountId -> month to accountId }
@@ -83,9 +89,15 @@ class HomeViewModel @Inject constructor(
                 MonthData(transactions, transfers, budgets, sums, accounts, accountId)
             }
         }
-        .combine(selectedMonth) { data, month ->
-            buildUiState(month, data)
-        }
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        monthDataFlow,
+        selectedMonth,
+        authorFilter,
+        myAuthorName
+    ) { data, month, filter, myName ->
+        buildUiState(month, data, filter, myName)
+    }
         .combine(pendingDeleteIds) { state, ids ->
             applyPendingDeleteFilter(state, ids)
         }
@@ -95,16 +107,39 @@ class HomeViewModel @Inject constructor(
         .combine(recurringPaymentRepository.observeAll()) { state, recurring ->
             state.copy(recurringPayments = recurring)
         }
+        .combine(
+            selectedMonth.flatMapLatest { insightsRepository.observeInsights(it) }
+        ) { state, insights ->
+            state.copy(insights = insights)
+        }
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             HomeUiState(YearMonth.now(), 0, emptyList(), emptyList())
         )
 
-    private fun buildUiState(month: YearMonth, data: MonthData): HomeUiState {
+    private fun buildUiState(
+        month: YearMonth,
+        data: MonthData,
+        authorFilter: String?,
+        myName: String?
+    ): HomeUiState {
+        val partnerAuthors = data.transactions
+            .mapNotNull { it.authorName }
+            .filter { it != myName }
+            .distinct()
+            .sorted()
+        val filteredTransactions = when {
+            authorFilter == null -> data.transactions
+            authorFilter == AUTHOR_FILTER_MINE -> data.transactions.filter {
+                it.authorName == null || it.authorName == myName
+            }
+            else -> data.transactions.filter { it.authorName == authorFilter }
+        }
+        val data2 = data.copy(transactions = filteredTransactions)
         val allItems = mutableListOf<HomeItem>()
-        data.transactions.forEach { allItems.add(TransactionItem(it)) }
-        data.transfers.forEach { allItems.add(TransferItem(it)) }
+        data2.transactions.forEach { allItems.add(TransactionItem(it)) }
+        data2.transfers.forEach { allItems.add(TransferItem(it)) }
 
         val days = allItems
             .groupBy { it.dateEpochDay }
@@ -120,14 +155,14 @@ class HomeViewModel @Inject constructor(
             }
             .sortedByDescending { it.epochDay }
 
-        val balance = if (data.accountId == null) {
-            data.accounts.filter { !it.isArchived }.sumOf { it.currentBalanceKopecks }
+        val balance = if (data2.accountId == null) {
+            data2.accounts.filter { !it.isArchived }.sumOf { it.currentBalanceKopecks }
         } else {
-            data.accounts.find { it.id == data.accountId }?.currentBalanceKopecks ?: 0L
+            data2.accounts.find { it.id == data2.accountId }?.currentBalanceKopecks ?: 0L
         }
 
-        val sumsByCategory = data.expenseSums.associate { it.categoryId to it.total }
-        val budgets = data.budgets.map { budget ->
+        val sumsByCategory = data2.expenseSums.associate { it.categoryId to it.total }
+        val budgets = data2.budgets.map { budget ->
             BudgetProgress(
                 budget = budget,
                 spentKopecks = sumsByCategory[budget.categoryId] ?: 0L
@@ -139,9 +174,12 @@ class HomeViewModel @Inject constructor(
             balanceKopecks = balance,
             days = days,
             budgets = budgets,
-            accounts = data.accounts,
-            selectedAccountId = data.accountId,
-            isLoading = false
+            accounts = data2.accounts,
+            selectedAccountId = data2.accountId,
+            isLoading = false,
+            partnerAuthors = partnerAuthors,
+            myAuthorName = myName,
+            selectedAuthorFilter = authorFilter
         )
     }
 
@@ -159,6 +197,18 @@ class HomeViewModel @Inject constructor(
 
     fun onAccountFilter(accountId: String?) {
         selectedAccountId.value = accountId
+    }
+
+    fun onAuthorFilter(filter: String?) {
+        authorFilter.value = filter
+    }
+
+    init {
+        viewModelScope.launch {
+            dataStore.familySettings.collect { s ->
+                myAuthorName.value = s.authorName?.takeIf { s.enabled }
+            }
+        }
     }
 
     private fun applyPendingDeleteFilter(state: HomeUiState, ids: Set<String>): HomeUiState {
@@ -279,6 +329,7 @@ class HomeViewModel @Inject constructor(
 
     companion object {
         private const val DELETE_UNDO_MILLIS = 5_000L
+        const val AUTHOR_FILTER_MINE = "__mine__"
     }
 }
 

@@ -13,10 +13,30 @@ data class BarGroup(
     val expenseKopecks: Long
 )
 
+/** Точка графика динамики расходов (день/месяц/год). */
+data class TrendPoint(
+    val label: String,
+    val amountKopecks: Long
+)
+
+/** Контрагент (заметка) с суммой и количеством расходов. */
+data class CounterpartyTotal(
+    val name: String,
+    val amountKopecks: Long,
+    val count: Int
+)
+
 data class StatisticsUiState(
     val yearMonth: YearMonth = YearMonth.now(),
     val period: StatsPeriod = StatsPeriod.MONTH,
     val pieSlices: List<PieSlice> = emptyList(),
     val barGroups: List<BarGroup> = emptyList(),
+    val totalExpenseKopecks: Long = 0L,
+    val previousExpenseKopecks: Long? = null,
+    val trend: List<TrendPoint> = emptyList(),
+    val topCounterparties: List<CounterpartyTotal> = emptyList(),
+    val partnerAuthors: List<String> = emptyList(),
+    val myAuthorName: String? = null,
+    val selectedAuthorFilter: String? = null,
     val isLoading: Boolean = true
 )

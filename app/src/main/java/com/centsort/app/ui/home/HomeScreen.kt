@@ -51,6 +51,7 @@ import com.centsort.app.ui.common.empty.EmptyState
 import com.centsort.app.ui.home.add.AddTransactionBottomSheet
 import com.centsort.app.ui.home.components.BudgetStrip
 import com.centsort.app.ui.home.components.DayHeader
+import com.centsort.app.ui.home.components.InsightsSection
 import com.centsort.app.ui.home.components.MonthSwitcher
 import com.centsort.app.ui.home.components.ReceiptDetailsBottomSheet
 import com.centsort.app.ui.home.components.RecurringPaymentsBlock
@@ -141,10 +142,48 @@ fun HomeScreen(
                 }
             }
 
+            // Author Filter Chips (семейный бюджет)
+            if (uiState.partnerAuthors.isNotEmpty() || uiState.myAuthorName != null) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    item {
+                        FilterChip(
+                            selected = uiState.selectedAuthorFilter == null,
+                            onClick = { viewModel.onAuthorFilter(null) },
+                            label = { Text(stringResource(R.string.author_filter_all)) },
+                            colors = filterChipColors()
+                        )
+                    }
+                    if (uiState.myAuthorName != null) {
+                        item {
+                            FilterChip(
+                                selected = uiState.selectedAuthorFilter == HomeViewModel.AUTHOR_FILTER_MINE,
+                                onClick = { viewModel.onAuthorFilter(HomeViewModel.AUTHOR_FILTER_MINE) },
+                                label = { Text(stringResource(R.string.author_filter_mine)) },
+                                colors = filterChipColors()
+                            )
+                        }
+                    }
+                    items(uiState.partnerAuthors, key = { it }) { author ->
+                        FilterChip(
+                            selected = uiState.selectedAuthorFilter == author,
+                            onClick = { viewModel.onAuthorFilter(author) },
+                            label = { Text(author) },
+                            colors = filterChipColors()
+                        )
+                    }
+                }
+            }
+
             BudgetStrip(
                 budgets = uiState.budgets,
                 onClick = { onBudgetClick(uiState.yearMonth) }
             )
+
+            InsightsSection(insights = uiState.insights)
 
             if (uiState.days.isEmpty() && !uiState.isLoading) {
                 EmptyState(

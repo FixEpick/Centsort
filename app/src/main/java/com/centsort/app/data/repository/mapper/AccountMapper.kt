@@ -13,6 +13,7 @@ fun AccountEntity.toDomain(currentBalanceKopecks: Long = initialBalanceKopecks):
     sortOrder = sortOrder,
     isArchived = isArchived,
     isSystem = isSystem,
+    isShared = isShared,
     createdAt = createdAt,
     updatedAt = updatedAt,
     currentBalanceKopecks = currentBalanceKopecks
@@ -29,6 +30,7 @@ fun Account.toEntity(createdAtTime: Long = createdAt, updatedAtTime: Long = Syst
         sortOrder = sortOrder,
         isArchived = isArchived,
         isSystem = isSystem,
+        isShared = isShared,
         createdAt = if (createdAtTime == 0L) System.currentTimeMillis() else createdAtTime,
         updatedAt = updatedAtTime
     )

@@ -17,6 +17,11 @@ import com.centsort.app.data.repository.AccountRepository
 import com.centsort.app.data.repository.BudgetAlertService
 import com.centsort.app.data.repository.BudgetRepository
 import com.centsort.app.data.repository.CategoryRepository
+import com.centsort.app.data.repository.InsightsAlertService
+import com.centsort.app.data.family.FamilyP2pManager
+import com.centsort.app.data.family.FamilySyncEngine
+import com.centsort.app.data.repository.FamilySyncRepository
+import com.centsort.app.data.repository.InsightsRepository
 import com.centsort.app.data.repository.ReceiptRepository
 import com.centsort.app.data.repository.RecurringPaymentRepository
 import com.centsort.app.data.repository.TransactionRepository
@@ -64,7 +69,13 @@ class HomeAndStatsMathTest {
         val dataStore = SettingsDataStore(context)
         val budgetNotifications = BudgetNotifications(context)
         val budgetAlertService = BudgetAlertService(db, dataStore, budgetNotifications, context)
-        transactionRepository = TransactionRepository(db, budgetAlertService)
+        val insightsAlertService = InsightsAlertService(db, dataStore, budgetNotifications, context)
+        val familySyncRepository = FamilySyncRepository(
+            context, db, dataStore, FamilySyncEngine(db), FamilyP2pManager(context)
+        )
+        transactionRepository = TransactionRepository(
+            db, budgetAlertService, insightsAlertService, dataStore, familySyncRepository
+        )
         transferRepository = TransferRepository(db)
         budgetRepository = BudgetRepository(db)
         accountRepository = AccountRepository(db)
@@ -136,7 +147,9 @@ class HomeAndStatsMathTest {
         val vm = HomeViewModel(
             transactionRepository, transferRepository, budgetRepository,
             accountRepository, receiptRepository, recurringPaymentRepository,
-            com.centsort.app.ui.home.PendingDeleteBus()
+            InsightsRepository(db, SettingsDataStore(context)),
+            com.centsort.app.ui.home.PendingDeleteBus(),
+            SettingsDataStore(context)
         )
         val state = withTimeout(5_000) {
             vm.uiState.first { it.days.isNotEmpty() }
@@ -158,7 +171,7 @@ class HomeAndStatsMathTest {
     @Test
     fun `statistics excludes transfers from income and expense`() = runBlocking {
         seedFinanceData()
-        val vm = StatisticsViewModel(transactionRepository, categoryRepository)
+        val vm = StatisticsViewModel(transactionRepository, categoryRepository, SettingsDataStore(context))
         val state = withTimeout(5_000) {
             vm.uiState.first { it.pieSlices.isNotEmpty() }
         }

@@ -32,9 +32,10 @@ class BackupExporter @Inject constructor(
             val accounts = db.accountDao().getAll()
             val transfers = db.transferDao().getAll()
             val recurring = db.recurringPaymentDao().getAll()
+            val goals = db.savingsGoalDao().getAll()
 
             val meta = BackupMeta(
-                schemaVersion = 3,
+                schemaVersion = 5,
                 appVersion = BuildConfig.VERSION_NAME ?: "",
                 exportedAt = System.currentTimeMillis(),
                 counts = mapOf(
@@ -45,7 +46,8 @@ class BackupExporter @Inject constructor(
                     "budgets" to budgets.size,
                     "accounts" to accounts.size,
                     "transfers" to transfers.size,
-                    "recurring_payments" to recurring.size
+                    "recurring_payments" to recurring.size,
+                    "savings_goals" to goals.size
                 )
             )
 
@@ -74,7 +76,8 @@ class BackupExporter @Inject constructor(
                                 t.id, t.type.name, t.amountKopecks.toString(), t.categoryId,
                                 t.dateEpochDay.toString(), t.note, t.source.name, t.receiptId,
                                 t.accountId,
-                                t.createdAt.toString(), t.updatedAt.toString()
+                                t.createdAt.toString(), t.updatedAt.toString(),
+                                t.authorName, if (t.isDeleted) "1" else "0"
                             )
                         }
                     )
@@ -126,7 +129,8 @@ class BackupExporter @Inject constructor(
                                 a.color.toString(), a.icon, a.sortOrder.toString(),
                                 if (a.isArchived) "1" else "0",
                                 if (a.isSystem) "1" else "0",
-                                a.createdAt.toString(), a.updatedAt.toString()
+                                a.createdAt.toString(), a.updatedAt.toString(),
+                                if (a.isShared) "1" else "0"
                             )
                         }
                     )
@@ -154,6 +158,19 @@ class BackupExporter @Inject constructor(
                                 if (r.autoCreate) "1" else "0",
                                 if (r.isActive) "1" else "0",
                                 r.createdAt.toString(), r.updatedAt.toString()
+                            )
+                        }
+                    )
+                    writeCsv(
+                        zip,
+                        BackupFormat.FILE_GOALS,
+                        BackupFormat.HEADER_GOALS,
+                        goals.map { g ->
+                            listOf(
+                                g.id, g.name, g.targetKopecks.toString(),
+                                g.savedKopecks.toString(), g.targetEpochDay?.toString(),
+                                g.accountId, g.icon, g.color.toString(),
+                                g.createdAt.toString(), g.updatedAt.toString()
                             )
                         }
                     )

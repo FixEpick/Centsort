@@ -26,9 +26,12 @@ import com.centsort.app.ui.navigation.CentsortRoot
 import com.centsort.app.ui.onboarding.OnboardingScreen
 import com.centsort.app.ui.security.AppLockCoordinator
 import com.centsort.app.ui.security.PinEnterScreen
+import androidx.lifecycle.lifecycleScope
+import com.centsort.app.data.repository.FamilySyncRepository
 import com.centsort.app.ui.theme.CentsortTheme
 import com.centsort.app.widget.WidgetDeepLink
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -36,6 +39,9 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var appLockCoordinator: AppLockCoordinator
+
+    @Inject
+    lateinit var familySyncRepository: FamilySyncRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         var splashReady = false
@@ -93,6 +99,13 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch {
+            runCatching { familySyncRepository.syncFolder() }
         }
     }
 

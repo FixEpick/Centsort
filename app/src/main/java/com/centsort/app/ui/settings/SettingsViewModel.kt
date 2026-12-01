@@ -45,6 +45,11 @@ class SettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            dataStore.insightsEnabled.collect { enabled ->
+                _uiState.update { it.copy(insightsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
             scheduler.observeManualBackup().collect { workInfos ->
                 if (!manualBackupPending) return@collect
                 val latest = workInfos.maxByOrNull { it.runAttemptCount }
@@ -183,6 +188,12 @@ class SettingsViewModel @Inject constructor(
     fun onBiometricToggle(enabled: Boolean) {
         viewModelScope.launch {
             dataStore.setBiometricEnabled(enabled)
+        }
+    }
+
+    fun onInsightsToggle(enabled: Boolean) {
+        viewModelScope.launch {
+            dataStore.setInsightsEnabled(enabled)
         }
     }
 

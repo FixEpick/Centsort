@@ -27,6 +27,8 @@ data class AccountEntity(
     val isArchived: Boolean = false,
     @ColumnInfo(name = "is_system")
     val isSystem: Boolean = false,
+    @ColumnInfo(name = "is_shared")
+    val isShared: Boolean = true,
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
     @ColumnInfo(name = "updated_at")

@@ -10,6 +10,7 @@ data class Account(
     val sortOrder: Int,
     val isArchived: Boolean,
     val isSystem: Boolean,
+    val isShared: Boolean = true,
     val createdAt: Long,
     val updatedAt: Long,
     val currentBalanceKopecks: Long = initialBalanceKopecks

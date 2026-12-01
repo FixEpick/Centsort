@@ -18,5 +18,6 @@ data class SettingsUiState(
     val pendingImportUri: Uri? = null,
     val resultMessage: Int? = null,
     val errorsMessage: Int? = null,
-    val importSummary: Pair<Int, Int>? = null
+    val importSummary: Pair<Int, Int>? = null,
+    val insightsEnabled: Boolean = true
 )

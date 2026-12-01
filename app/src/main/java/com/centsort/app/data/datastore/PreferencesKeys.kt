@@ -17,5 +17,12 @@ object PreferencesKeys {
     val THEME_MODE = stringPreferencesKey("theme_mode")
     val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     val BUDGET_ALERTS_NOTIFIED = stringSetPreferencesKey("budget_alerts_notified")
+    val INSIGHTS_ENABLED = booleanPreferencesKey("insights_enabled")
     val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
+    val FAMILY_ENABLED = booleanPreferencesKey("family_enabled")
+    val FAMILY_AUTHOR = stringPreferencesKey("family_author")
+    val FAMILY_PASSWORD = stringPreferencesKey("family_password")
+    val FAMILY_SYNC_METHOD = stringPreferencesKey("family_sync_method")
+    val FAMILY_FOLDER_URI = stringPreferencesKey("family_folder_uri")
+    val FAMILY_SEEN_FILES = stringSetPreferencesKey("family_seen_files")
 }

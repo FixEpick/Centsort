@@ -53,6 +53,8 @@ fun SettingsScreen(
     onAboutClick: () -> Unit = {},
     onAccountsClick: () -> Unit = {},
     onRecurringClick: () -> Unit = {},
+    onGoalsClick: () -> Unit = {},
+    onFamilyClick: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     appearanceViewModel: AppearanceViewModel = hiltViewModel()
 ) {
@@ -143,6 +145,26 @@ fun SettingsScreen(
             }
             item {
                 SettingsRow(
+                    title = stringResource(R.string.goals_title),
+                    subtitle = stringResource(R.string.goals_settings_subtitle)
+                ) {
+                    androidx.compose.material3.OutlinedButton(onClick = onGoalsClick) {
+                        Text(stringResource(R.string.goals_title))
+                    }
+                }
+            }
+            item {
+                SettingsRow(
+                    title = stringResource(R.string.family_title),
+                    subtitle = stringResource(R.string.family_settings_subtitle)
+                ) {
+                    androidx.compose.material3.OutlinedButton(onClick = onFamilyClick) {
+                        Text(stringResource(R.string.family_title))
+                    }
+                }
+            }
+            item {
+                SettingsRow(
                     title = stringResource(R.string.settings_export),
                     subtitle = stringResource(R.string.settings_export_desc),
                     enabled = !uiState.isExporting
@@ -218,6 +240,20 @@ fun SettingsScreen(
                         checked = uiState.userPrefs?.biometricEnabled == true,
                         onCheckedChange = viewModel::onBiometricToggle,
                         enabled = biometricAvailable
+                    )
+                }
+            }
+            item {
+                SectionHeader(stringResource(R.string.settings_insights_section))
+            }
+            item {
+                SettingsRow(
+                    title = stringResource(R.string.settings_insights_title),
+                    subtitle = stringResource(R.string.settings_insights_subtitle)
+                ) {
+                    Switch(
+                        checked = uiState.insightsEnabled,
+                        onCheckedChange = viewModel::onInsightsToggle
                     )
                 }
             }

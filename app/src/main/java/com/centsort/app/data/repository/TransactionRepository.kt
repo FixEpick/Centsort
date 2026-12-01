@@ -1,6 +1,7 @@
 package com.centsort.app.data.repository
 
 import androidx.room.withTransaction
+import com.centsort.app.data.datastore.SettingsDataStore
 import com.centsort.app.data.local.CentsortDatabase
 import com.centsort.app.data.local.dao.CategorySum
 import com.centsort.app.data.local.model.TransactionType
@@ -9,6 +10,7 @@ import com.centsort.app.data.repository.mapper.toEntity
 import com.centsort.app.domain.model.Transaction
 import com.centsort.app.widget.WidgetUpdateBus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import javax.inject.Inject
@@ -23,7 +25,10 @@ data class MonthlyTotals(
 @Singleton
 class TransactionRepository @Inject constructor(
     private val database: CentsortDatabase,
-    private val budgetAlertService: BudgetAlertService
+    private val budgetAlertService: BudgetAlertService,
+    private val insightsAlertService: InsightsAlertService,
+    private val dataStore: SettingsDataStore,
+    private val familySyncRepository: FamilySyncRepository
 ) {
     fun observeBetween(startDay: Long, endDay: Long, accountId: String? = null): Flow<List<Transaction>> =
         database.transactionDao().observeBetweenWithCategory(startDay, endDay, accountId).map { list ->
@@ -43,8 +48,14 @@ class TransactionRepository @Inject constructor(
 
     suspend fun insert(transaction: Transaction) {
         val accId = transaction.accountId.takeIf { it.isNotBlank() } ?: CentsortDatabase.DEFAULT_ACCOUNT_ID
-        database.transactionDao().insert(transaction.toEntity().copy(accountId = accId))
+        val family = dataStore.familySettings.first()
+        val author = transaction.authorName
+            ?: family.authorName?.takeIf { family.enabled }
+        database.transactionDao().insert(
+            transaction.toEntity().copy(accountId = accId, authorName = author)
+        )
         WidgetUpdateBus.request()
+        if (family.enabled) familySyncRepository.scheduleExport()
         if (transaction.type == TransactionType.EXPENSE) {
             runCatching {
                 budgetAlertService.onExpense(
@@ -53,18 +64,31 @@ class TransactionRepository @Inject constructor(
                     amountKopecks = transaction.amountKopecks
                 )
             }
+            runCatching {
+                insightsAlertService.onExpense(
+                    transactionId = transaction.id,
+                    dateEpochDay = transaction.dateEpochDay,
+                    categoryId = transaction.categoryId,
+                    amountKopecks = transaction.amountKopecks
+                )
+            }
         }
     }
 
+    /** Мягкое удаление: is_deleted=1, чтобы удаление синхронизировалось между устройствами. */
     suspend fun deleteById(id: String) {
+        val family = dataStore.familySettings.first()
         database.withTransaction {
             val entity = database.transactionDao().getById(id) ?: return@withTransaction
-            database.transactionDao().delete(entity)
+            database.transactionDao().update(
+                entity.copy(isDeleted = true, updatedAt = System.currentTimeMillis())
+            )
             entity.receiptId?.let { receiptId ->
                 database.receiptDao().deleteById(receiptId)
             }
         }
         WidgetUpdateBus.request()
+        if (family.enabled) familySyncRepository.scheduleExport()
     }
 
     fun observeAllBetween(startDay: Long, endDay: Long, accountId: String? = null): Flow<List<Transaction>> =
@@ -117,21 +141,33 @@ class TransactionRepository @Inject constructor(
     /** Пакетная вставка операций одного скриншота истории банка. */
     suspend fun insertBatch(transactions: List<Transaction>) {
         if (transactions.isEmpty()) return
+        val family = dataStore.familySettings.first()
+        val author = family.authorName?.takeIf { family.enabled }
         database.withTransaction {
             database.transactionDao().insertAll(
                 transactions.map { tx ->
                     tx.toEntity().copy(
                         accountId = tx.accountId.takeIf { it.isNotBlank() }
-                            ?: CentsortDatabase.DEFAULT_ACCOUNT_ID
+                            ?: CentsortDatabase.DEFAULT_ACCOUNT_ID,
+                        authorName = tx.authorName ?: author
                     )
                 }
             )
         }
         WidgetUpdateBus.request()
+        if (family.enabled) familySyncRepository.scheduleExport()
         transactions.filter { it.type == TransactionType.EXPENSE }
             .forEach { tx ->
                 runCatching {
                     budgetAlertService.onExpense(
+                        dateEpochDay = tx.dateEpochDay,
+                        categoryId = tx.categoryId,
+                        amountKopecks = tx.amountKopecks
+                    )
+                }
+                runCatching {
+                    insightsAlertService.onExpense(
+                        transactionId = tx.id,
                         dateEpochDay = tx.dateEpochDay,
                         categoryId = tx.categoryId,
                         amountKopecks = tx.amountKopecks
@@ -156,6 +192,7 @@ class TransactionRepository @Inject constructor(
                     source = entity.source,
                     receiptId = entity.receiptId,
                     accountId = entity.accountId,
+                    authorName = entity.authorName,
                     createdAt = entity.createdAt,
                     updatedAt = entity.updatedAt
                 )

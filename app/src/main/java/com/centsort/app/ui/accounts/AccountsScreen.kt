@@ -146,8 +146,8 @@ fun AccountsScreen(
         AccountEditDialog(
             dialog = dialogState,
             onDismiss = viewModel::onDialogDismiss,
-            onSave = { name, type, initBalance, color, icon ->
-                viewModel.onSave(name, type, initBalance, color, icon)
+            onSave = { name, type, initBalance, color, icon, isShared ->
+                viewModel.onSave(name, type, initBalance, color, icon, isShared)
             }
         )
     }
