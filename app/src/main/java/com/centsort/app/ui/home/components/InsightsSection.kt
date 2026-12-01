@@ -22,6 +22,8 @@ import com.centsort.app.domain.model.Insight
 import com.centsort.app.util.formatKopecks
 import java.util.Locale
 
+private const val MAX_VISIBLE_INSIGHTS = 3
+
 @Composable
 fun InsightsSection(
     insights: List<Insight>,
@@ -41,7 +43,7 @@ fun InsightsSection(
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary
         )
-        insights.forEach { insight ->
+        insights.take(MAX_VISIBLE_INSIGHTS).forEach { insight ->
             InsightCard(insight = insight, locale = locale)
         }
     }

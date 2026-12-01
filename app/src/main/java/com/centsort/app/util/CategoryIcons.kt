@@ -114,6 +114,7 @@ fun categoryIcon(iconName: String): ImageVector = when (iconName) {
     "label" -> Icons.AutoMirrored.Filled.Label
     "info" -> Icons.Filled.Info
     // ── Legacy-ключи (старые записи в БД) ──
+    "piggy" -> Icons.Filled.Savings
     "place" -> Icons.Filled.Place
     "create", "laptop" -> Icons.Filled.Create
     "account_circle" -> Icons.Filled.AccountCircle

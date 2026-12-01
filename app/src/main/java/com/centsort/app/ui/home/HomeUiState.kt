@@ -4,6 +4,7 @@ import com.centsort.app.domain.model.Account
 import com.centsort.app.domain.model.BudgetProgress
 import com.centsort.app.domain.model.Insight
 import com.centsort.app.domain.model.RecurringPayment
+import com.centsort.app.domain.model.SavingsGoal
 import com.centsort.app.domain.model.Transfer
 import com.centsort.app.domain.model.Transaction
 import java.time.YearMonth
@@ -40,7 +41,9 @@ data class HomeUiState(
     val myAuthorName: String? = null,
     val selectedAuthorFilter: String? = null,
     val recurringPayments: List<RecurringPayment> = emptyList(),
-    val insights: List<Insight> = emptyList()
+    val insights: List<Insight> = emptyList(),
+    /** Ближайшая незавершённая финансовая цель (null — блока нет). */
+    val activeGoal: SavingsGoal? = null
 )
 
 data class DayGroup(

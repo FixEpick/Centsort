@@ -29,8 +29,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -39,6 +43,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.centsort.app.R
 import com.centsort.app.data.repository.FamilySyncMethod
 
@@ -68,13 +75,27 @@ fun FamilyBudgetScreen(
     } else {
         arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
     }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { }
-
     fun hasP2pPermissions(): Boolean = p2pPermissions.all {
         ContextCompat.checkSelfPermission(context, it) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    var hasNearbyPermission by remember { mutableStateOf(hasP2pPermissions()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNearbyPermission = hasP2pPermissions()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        hasNearbyPermission = grants.values.all { it } || hasP2pPermissions()
     }
 
     Scaffold(
@@ -194,7 +215,7 @@ fun FamilyBudgetScreen(
                         }
                     }
                     FamilySyncMethod.P2P -> {
-                        if (!hasP2pPermissions()) {
+                        if (!hasNearbyPermission) {
                             TextButton(onClick = { permissionLauncher.launch(p2pPermissions) }) {
                                 Text(stringResource(R.string.family_grant_permissions))
                             }
@@ -202,7 +223,7 @@ fun FamilyBudgetScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { viewModel.onDiscover() },
-                                enabled = !uiState.isSyncing && hasP2pPermissions() &&
+                                enabled = !uiState.isSyncing && hasNearbyPermission &&
                                     uiState.authorName.isNotBlank() &&
                                     uiState.password.isNotBlank()
                             ) {

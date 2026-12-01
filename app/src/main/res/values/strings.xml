@@ -362,6 +362,12 @@
     <string name="goals_topup_no_account">Virtual (no account)</string>
     <string name="goals_topup_virtual_hint">Without an account the amount only increases the jar balance</string>
     <string name="goals_topup_confirm">Top up</string>
+    <string name="goals_withdraw_title">Withdraw from %1$s</string>
+    <string name="goals_withdraw_to">To account</string>
+    <string name="goals_withdraw_virtual_hint">Without an account the amount reduces the saved part of the jar</string>
+    <string name="goals_withdraw_confirm">Withdraw</string>
+    <string name="goals_insufficient_funds">Not enough funds in the goal</string>
+    <string name="goals_action_failed">Operation failed</string>
     <string name="goals_settings_subtitle">Savings goals and jars</string>
     <string name="accounts_shared_label">Shared in family budget</string>
     <string name="family_title">Family budget</string>

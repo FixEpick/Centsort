@@ -563,6 +563,7 @@ class BackupImporter @Inject constructor(
         db.budgetDao().deleteAll()
         db.transferDao().deleteAll()
         db.recurringPaymentDao().deleteAll()
+        db.savingsGoalDao().deleteAll()
         db.accountDao().deleteAll()
         db.categoryDao().deleteAll()
 

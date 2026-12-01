@@ -128,6 +128,13 @@ fun GoalTopUpDialog(
                         )
                     }
                 }
+                if (goal.accountId != null && sourceAccounts.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.goals_topup_virtual_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         },
         confirmButton = {

@@ -32,8 +32,8 @@ android {
         applicationId = "com.centsort.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.3.3"
+        versionCode = 8
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

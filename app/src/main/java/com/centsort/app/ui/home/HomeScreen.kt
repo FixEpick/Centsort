@@ -47,10 +47,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.centsort.app.R
 import com.centsort.app.data.local.model.TransactionType
+import com.centsort.app.domain.model.SavingsGoal
 import com.centsort.app.ui.common.empty.EmptyState
+import com.centsort.app.ui.goals.components.GoalTopUpDialog
 import com.centsort.app.ui.home.add.AddTransactionBottomSheet
 import com.centsort.app.ui.home.components.BudgetStrip
 import com.centsort.app.ui.home.components.DayHeader
+import com.centsort.app.ui.home.components.GoalsTeaserBlock
 import com.centsort.app.ui.home.components.InsightsSection
 import com.centsort.app.ui.home.components.MonthSwitcher
 import com.centsort.app.ui.home.components.ReceiptDetailsBottomSheet
@@ -69,12 +72,14 @@ fun HomeScreen(
     onScanClick: () -> Unit,
     onTransferClick: () -> Unit,
     onRecurringClick: () -> Unit,
+    onGoalsClick: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val detailsState by viewModel.receiptDetails.collectAsState()
     var showAddSheet by remember { mutableStateOf(false) }
     var sheetInitialType by remember { mutableStateOf<TransactionType?>(null) }
+    var topUpGoal by remember { mutableStateOf<SavingsGoal?>(null) }
 
     LaunchedEffect(Unit) {
         for (type in WidgetDeepLink.channel) {
@@ -183,26 +188,40 @@ fun HomeScreen(
                 onClick = { onBudgetClick(uiState.yearMonth) }
             )
 
-            InsightsSection(insights = uiState.insights)
+            LazyColumn(
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                item {
+                    InsightsSection(insights = uiState.insights)
+                }
 
-            if (uiState.days.isEmpty() && !uiState.isLoading) {
-                EmptyState(
-                    icon = Icons.Filled.DateRange,
-                    title = stringResource(R.string.empty_home_title),
-                    body = stringResource(R.string.empty_home_body),
-                    actionLabel = stringResource(R.string.empty_home_action),
-                    onAction = {
-                        sheetInitialType = null
-                        showAddSheet = true
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
+                uiState.activeGoal?.let { goal ->
+                    item {
+                        GoalsTeaserBlock(
+                            goal = goal,
+                            onTopUp = { topUpGoal = goal },
+                            onOpen = onGoalsClick
+                        )
+                    }
+                }
+
+                if (uiState.days.isEmpty() && !uiState.isLoading) {
+                    item {
+                        EmptyState(
+                            icon = Icons.Filled.DateRange,
+                            title = stringResource(R.string.empty_home_title),
+                            body = stringResource(R.string.empty_home_body),
+                            actionLabel = stringResource(R.string.empty_home_action),
+                            onAction = {
+                                sheetInitialType = null
+                                showAddSheet = true
+                            },
+                            modifier = Modifier.fillParentMaxSize()
+                        )
+                    }
+                } else {
                     items(uiState.days, key = { it.epochDay }) { day ->
                         Column {
                             DayHeader(day = day)
@@ -265,6 +284,18 @@ fun HomeScreen(
         ReceiptDetailsBottomSheet(
             state = state,
             onDismiss = viewModel::onDetailsDismiss
+        )
+    }
+
+    topUpGoal?.let { goal ->
+        GoalTopUpDialog(
+            goal = goal,
+            accounts = uiState.accounts,
+            onDismiss = { topUpGoal = null },
+            onConfirm = { amount, fromAccount ->
+                viewModel.topUpGoal(goal.id, amount, fromAccount)
+                topUpGoal = null
+            }
         )
     }
 }

@@ -12,11 +12,13 @@ import com.centsort.app.data.repository.BudgetRepository
 import com.centsort.app.data.repository.InsightsRepository
 import com.centsort.app.data.repository.ReceiptRepository
 import com.centsort.app.data.repository.RecurringPaymentRepository
+import com.centsort.app.data.repository.SavingsGoalRepository
 import com.centsort.app.data.repository.TransactionRepository
 import com.centsort.app.data.repository.TransferRepository
 import com.centsort.app.domain.model.Account
 import com.centsort.app.domain.model.Budget
 import com.centsort.app.domain.model.BudgetProgress
+import com.centsort.app.domain.model.SavingsGoal
 import com.centsort.app.domain.model.Transfer
 import com.centsort.app.domain.model.Transaction
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -46,6 +48,7 @@ class HomeViewModel @Inject constructor(
     private val receiptRepository: ReceiptRepository,
     private val recurringPaymentRepository: RecurringPaymentRepository,
     private val insightsRepository: InsightsRepository,
+    private val savingsGoalRepository: SavingsGoalRepository,
     private val pendingDeleteBus: PendingDeleteBus,
     private val dataStore: SettingsDataStore
 ) : ViewModel() {
@@ -111,6 +114,16 @@ class HomeViewModel @Inject constructor(
             selectedMonth.flatMapLatest { insightsRepository.observeInsights(it) }
         ) { state, insights ->
             state.copy(insights = insights)
+        }
+        .combine(savingsGoalRepository.observeAll()) { state, goals ->
+            val active = goals
+                .filter { !it.isCompleted }
+                .minWithOrNull(
+                    compareBy<SavingsGoal> { it.targetEpochDay == null }
+                        .thenBy { it.targetEpochDay ?: Long.MAX_VALUE }
+                        .thenBy { it.createdAt }
+                )
+            state.copy(activeGoal = active)
         }
         .stateIn(
             viewModelScope,
@@ -265,6 +278,12 @@ class HomeViewModel @Inject constructor(
 
     fun onRecurringRunNow(id: String) {
         viewModelScope.launch { recurringPaymentRepository.runNow(id) }
+    }
+
+    fun topUpGoal(goalId: String, amountKopecks: Long, fromAccountId: String?) {
+        viewModelScope.launch {
+            savingsGoalRepository.topUp(goalId, amountKopecks, fromAccountId)
+        }
     }
 
     fun onTransactionClick(transaction: Transaction) {

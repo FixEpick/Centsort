@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.centsort.app.R
 import com.centsort.app.domain.model.Account
 import com.centsort.app.domain.model.SavingsGoal
+import com.centsort.app.ui.categories.components.IconAndColorPickerSection
 import com.centsort.app.util.formatKopecks
 import com.centsort.app.util.parseToKopecksOrNull
 import java.time.Instant
@@ -69,6 +70,8 @@ fun GoalEditDialog(
     }
     var accountId by remember(goal) { mutableStateOf(goal?.accountId) }
     var targetEpochDay by remember(goal) { mutableStateOf(goal?.targetEpochDay) }
+    var icon by remember(goal) { mutableStateOf(goal?.icon ?: DEFAULT_GOAL_ICON) }
+    var color by remember(goal) { mutableStateOf(goal?.color ?: DEFAULT_GOAL_COLOR) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showAccountMenu by remember { mutableStateOf(false) }
     var showError by remember { mutableStateOf(false) }
@@ -145,6 +148,12 @@ fun GoalEditDialog(
                         }
                     }
                 }
+                IconAndColorPickerSection(
+                    icon = icon,
+                    color = color,
+                    onIconChange = { icon = it },
+                    onColorChange = { color = it }
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -179,8 +188,8 @@ fun GoalEditDialog(
                             target,
                             targetEpochDay,
                             accountId,
-                            goal?.icon ?: "piggy",
-                            goal?.color ?: -16776961L
+                            icon,
+                            color
                         )
                     } else {
                         showError = true
@@ -237,3 +246,6 @@ fun GoalEditDialog(
         }
     }
 }
+
+private const val DEFAULT_GOAL_ICON = "savings"
+private const val DEFAULT_GOAL_COLOR = -16776961L // 0xFF0000FF

@@ -28,9 +28,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,6 +43,8 @@ import com.centsort.app.domain.model.SavingsGoal
 import com.centsort.app.ui.common.empty.EmptyState
 import com.centsort.app.ui.goals.components.GoalEditDialog
 import com.centsort.app.ui.goals.components.GoalTopUpDialog
+import com.centsort.app.ui.goals.components.GoalWithdrawDialog
+import com.centsort.app.util.categoryIcon
 import com.centsort.app.util.formatKopecks
 import java.time.LocalDate
 import java.util.Locale
@@ -53,6 +57,13 @@ fun GoalsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val locale = Locale.getDefault()
+
+    LaunchedEffect(uiState.errorKey) {
+        if (uiState.errorKey != null) {
+            kotlinx.coroutines.delay(3_000)
+            viewModel.onErrorConsumed()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -104,10 +115,25 @@ fun GoalsScreen(
                             goal = goal,
                             locale = locale,
                             onClick = { viewModel.onEditClick(goal) },
-                            onTopUp = { viewModel.onTopUpClick(goal) }
+                            onTopUp = { viewModel.onTopUpClick(goal) },
+                            onWithdraw = { viewModel.onWithdrawClick(goal) }
                         )
                     }
                 }
+            }
+
+            uiState.errorKey?.let { key ->
+                Text(
+                    text = stringResource(
+                        if (key == "insufficient_funds") R.string.goals_insufficient_funds
+                        else R.string.goals_action_failed
+                    ),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp)
+                )
             }
         }
     }
@@ -145,6 +171,17 @@ fun GoalsScreen(
             }
         )
     }
+
+    uiState.withdrawGoal?.let { goal ->
+        GoalWithdrawDialog(
+            goal = goal,
+            accounts = uiState.accounts,
+            onDismiss = viewModel::onDismissDialogs,
+            onConfirm = { amount, toAccount ->
+                viewModel.withdraw(goal.id, amount, toAccount)
+            }
+        )
+    }
 }
 
 @Composable
@@ -152,7 +189,8 @@ private fun GoalCard(
     goal: SavingsGoal,
     locale: Locale,
     onClick: () -> Unit,
-    onTopUp: () -> Unit
+    onTopUp: () -> Unit,
+    onWithdraw: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -167,11 +205,19 @@ private fun GoalCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = goal.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = categoryIcon(goal.icon),
+                            contentDescription = null,
+                            tint = Color(goal.color),
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        Text(
+                            text = goal.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                     goal.targetEpochDay?.let { day ->
                         Text(
                             text = stringResource(
@@ -226,6 +272,16 @@ private fun GoalCard(
                         text = stringResource(R.string.goals_topup_confirm),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                TextButton(
+                    onClick = onWithdraw,
+                    enabled = goal.progressKopecks > 0
+                ) {
+                    Text(
+                        text = stringResource(R.string.goals_withdraw_confirm),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
             }

@@ -2,6 +2,7 @@ package com.centsort.app.data.repository
 
 import androidx.room.withTransaction
 import com.centsort.app.data.local.CentsortDatabase
+import com.centsort.app.data.local.entity.SavingsGoalEntity
 import com.centsort.app.data.repository.mapper.toDomain
 import com.centsort.app.data.repository.mapper.toEntity
 import com.centsort.app.domain.model.SavingsGoal
@@ -29,17 +30,9 @@ class SavingsGoalRepository @Inject constructor(
         database.savingsGoalDao().observeAll().collect { entities ->
             val goals = entities.map { entity ->
                 val account = entity.accountId?.let { database.accountDao().getById(it) }
-                val progress = if (entity.accountId != null) {
-                    accountRepository.calculateBalance(
-                        entity.accountId,
-                        account?.initialBalanceKopecks ?: 0L
-                    )
-                } else {
-                    entity.savedKopecks
-                }
                 entity.toDomain(
                     accountName = account?.name,
-                    progressKopecks = progress
+                    progressKopecks = progressOf(entity, account?.initialBalanceKopecks ?: 0L)
                 )
             }
             emit(goals)
@@ -49,15 +42,24 @@ class SavingsGoalRepository @Inject constructor(
     suspend fun getById(id: String): SavingsGoal? {
         val entity = database.savingsGoalDao().getById(id) ?: return null
         val account = entity.accountId?.let { database.accountDao().getById(it) }
-        val progress = if (entity.accountId != null) {
-            accountRepository.calculateBalance(
-                entity.accountId,
-                account?.initialBalanceKopecks ?: 0L
-            )
-        } else {
-            entity.savedKopecks
-        }
-        return entity.toDomain(account?.name, progress)
+        return entity.toDomain(
+            account?.name,
+            progressOf(entity, account?.initialBalanceKopecks ?: 0L)
+        )
+    }
+
+    /**
+     * Прогресс цели: для привязанной к счёту — баланс счёта ПЛЮС виртуальная
+     * часть (savedKopecks, накопленная пополнениями без счёта-источника);
+     * для виртуальной копилки — savedKopecks.
+     */
+    private suspend fun progressOf(
+        entity: SavingsGoalEntity,
+        initialBalance: Long
+    ): Long = if (entity.accountId != null) {
+        accountRepository.calculateBalance(entity.accountId, initialBalance) + entity.savedKopecks
+    } else {
+        entity.savedKopecks
     }
 
     suspend fun upsert(goal: SavingsGoal): Result<SavingsGoal> {
@@ -165,6 +167,70 @@ class SavingsGoalRepository @Inject constructor(
                     database.savingsGoalDao().update(
                         entity.copy(
                             savedKopecks = entity.savedKopecks + amountKopecks,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
+            WidgetUpdateBus.request()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Снятие средств с цели. Виртуальная копилка — уменьшение savedKopecks.
+     * Цель со счётом: при выбранном счёте-получателе создаётся обратный
+     * Transfer (не влияет на доходы/расходы), иначе уменьшается виртуальная
+     * часть savedKopecks. [toAccountId] == null — вывод в «никуда»
+     * (уменьшение накопленного).
+     */
+    suspend fun withdraw(
+        goalId: String,
+        amountKopecks: Long,
+        toAccountId: String?
+    ): Result<Unit> {
+        if (amountKopecks <= 0) {
+            return Result.failure(IllegalArgumentException("amount must be positive"))
+        }
+        return try {
+            val entity = database.savingsGoalDao().getById(goalId)
+                ?: return Result.failure(NoSuchElementException("goal not found"))
+            val account = entity.accountId?.let { database.accountDao().getById(it) }
+            val progress = progressOf(entity, account?.initialBalanceKopecks ?: 0L)
+            if (amountKopecks > progress) {
+                return Result.failure(IllegalArgumentException("insufficient funds"))
+            }
+            if (entity.accountId != null && toAccountId != null) {
+                if (toAccountId == entity.accountId) {
+                    return Result.failure(
+                        IllegalArgumentException("source and goal account must differ")
+                    )
+                }
+                val now = System.currentTimeMillis()
+                transferRepository.insert(
+                    Transfer(
+                        id = UUID.randomUUID().toString(),
+                        fromAccountId = entity.accountId,
+                        toAccountId = toAccountId,
+                        fromAccountName = "",
+                        toAccountName = "",
+                        amountKopecks = amountKopecks,
+                        dateEpochDay = LocalDate.now().toEpochDay(),
+                        note = "goal-withdraw:$goalId",
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+            } else {
+                if (entity.savedKopecks < amountKopecks) {
+                    return Result.failure(IllegalArgumentException("insufficient funds"))
+                }
+                database.withTransaction {
+                    database.savingsGoalDao().update(
+                        entity.copy(
+                            savedKopecks = entity.savedKopecks - amountKopecks,
                             updatedAt = System.currentTimeMillis()
                         )
                     )

@@ -331,6 +331,38 @@ class BackupRoundTripTest {
     }
 
     @Test
+    fun `import REPLACE removes goals absent from backup`() = runBlocking {
+        // В БД уже есть цель, которой нет в архиве (нет файла goals.csv)
+        seedSourceData(db)
+
+        val archive = mapOf(
+            BackupFormat.FILE_META to metaJson(),
+            BackupFormat.FILE_CATEGORIES to csv(
+                BackupFormat.HEADER_CATEGORIES,
+                listOf("cat-1", "Food", "EXPENSE", "cart", "123", "0", "0", "0", "1", "1")
+            ),
+            BackupFormat.FILE_TRANSACTIONS to csv(
+                BackupFormat.HEADER_TRANSACTIONS,
+                listOf(
+                    "tx1", "EXPENSE", "5000", "cat-1", "20000", "",
+                    "MANUAL", "", CentsortDatabase.DEFAULT_ACCOUNT_ID, "1", "1"
+                )
+            )
+        )
+        val uri = Uri.parse("content://test/backup-replace-goals.zip")
+        shadowOf(context.contentResolver).registerInputStream(
+            uri, ByteArrayInputStream(zipBytes(archive))
+        )
+
+        val result = importer.apply(uri, ImportMode.REPLACE)
+        assertTrue(result.isSuccess)
+        assertEquals(0, db.savingsGoalDao().getAll().size)
+        // остальные данные заменены архивом
+        assertEquals(1, db.categoryDao().getAll().size)
+        assertEquals(1, db.transactionDao().getAll().size)
+    }
+
+    @Test
     fun `v2 backup without recurring file imports cleanly`() = runBlocking {
         // Бэкап старого формата: meta schema_version=2, нет recurring_payments.csv
         val archive = mapOf(

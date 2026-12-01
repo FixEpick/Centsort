@@ -22,6 +22,8 @@ class GoalsViewModel @Inject constructor(
     private val editingGoal = kotlinx.coroutines.flow.MutableStateFlow<SavingsGoal?>(null)
     private val showCreateDialog = kotlinx.coroutines.flow.MutableStateFlow(false)
     private val topUpGoal = kotlinx.coroutines.flow.MutableStateFlow<SavingsGoal?>(null)
+    private val withdrawGoal = kotlinx.coroutines.flow.MutableStateFlow<SavingsGoal?>(null)
+    private val actionError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<GoalsUiState> = combine(
         goalRepository.observeAll(),
@@ -38,7 +40,10 @@ class GoalsViewModel @Inject constructor(
             showCreateDialog = creating,
             topUpGoal = topUp
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GoalsUiState())
+    }
+        .combine(withdrawGoal) { state, withdraw -> state.copy(withdrawGoal = withdraw) }
+        .combine(actionError) { state, error -> state.copy(errorKey = error) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GoalsUiState())
 
     fun onCreateClick() {
         showCreateDialog.value = true
@@ -52,10 +57,19 @@ class GoalsViewModel @Inject constructor(
         editingGoal.value = null
         showCreateDialog.value = false
         topUpGoal.value = null
+        withdrawGoal.value = null
     }
 
     fun onTopUpClick(goal: SavingsGoal) {
         topUpGoal.value = goal
+    }
+
+    fun onWithdrawClick(goal: SavingsGoal) {
+        withdrawGoal.value = goal
+    }
+
+    fun onErrorConsumed() {
+        actionError.value = null
     }
 
     fun saveGoal(
@@ -96,7 +110,19 @@ class GoalsViewModel @Inject constructor(
     fun topUp(goalId: String, amountKopecks: Long, fromAccountId: String?) {
         viewModelScope.launch {
             goalRepository.topUp(goalId, amountKopecks, fromAccountId)
+                .onFailure { actionError.value = errorKeyOf(it) }
             onDismissDialogs()
         }
     }
+
+    fun withdraw(goalId: String, amountKopecks: Long, toAccountId: String?) {
+        viewModelScope.launch {
+            goalRepository.withdraw(goalId, amountKopecks, toAccountId)
+                .onFailure { actionError.value = errorKeyOf(it) }
+            onDismissDialogs()
+        }
+    }
+
+    private fun errorKeyOf(e: Throwable): String =
+        if (e.message == "insufficient funds") "insufficient_funds" else "action_failed"
 }

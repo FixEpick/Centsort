@@ -367,6 +367,12 @@
     <string name="goals_topup_no_account">Виртуально (без счёта)</string>
     <string name="goals_topup_virtual_hint">Без счёта сумма только увеличит баланс копилки</string>
     <string name="goals_topup_confirm">Пополнить</string>
+    <string name="goals_withdraw_title">Снять «%1$s»</string>
+    <string name="goals_withdraw_to">На счёт</string>
+    <string name="goals_withdraw_virtual_hint">Без счёта сумма уменьшит накопленную часть копилки</string>
+    <string name="goals_withdraw_confirm">Снять</string>
+    <string name="goals_insufficient_funds">Недостаточно средств на цели</string>
+    <string name="goals_action_failed">Не удалось выполнить операцию</string>
     <string name="goals_settings_subtitle">Финансовые цели и копилки</string>
     <string name="accounts_shared_label">Участвует в семейном бюджете</string>
     <string name="family_title">Семейный бюджет</string>

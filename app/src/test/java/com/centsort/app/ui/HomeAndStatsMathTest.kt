@@ -148,6 +148,9 @@ class HomeAndStatsMathTest {
             transactionRepository, transferRepository, budgetRepository,
             accountRepository, receiptRepository, recurringPaymentRepository,
             InsightsRepository(db, SettingsDataStore(context)),
+            com.centsort.app.data.repository.SavingsGoalRepository(
+                db, accountRepository, transferRepository
+            ),
             com.centsort.app.ui.home.PendingDeleteBus(),
             SettingsDataStore(context)
         )

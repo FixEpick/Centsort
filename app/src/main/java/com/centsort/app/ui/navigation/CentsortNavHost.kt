@@ -45,7 +45,8 @@ fun CentsortNavHost(
                 },
                 onScanClick = { navController.navigate("scan") },
                 onTransferClick = { navController.navigate("transfer") },
-                onRecurringClick = { navController.navigate("recurring") }
+                onRecurringClick = { navController.navigate("recurring") },
+                onGoalsClick = { navController.navigate("goals") }
             )
         }
         composable(BottomNavItem.STATISTICS.route) { StatisticsScreen() }
