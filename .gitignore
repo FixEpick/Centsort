@@ -22,3 +22,12 @@ local.properties
 /.idea/
 
 scratch_*.kts
+/*.ps1
+/*.log
+/release-notes*.md
+/payload*.json
+/release-*.json
+/up*.json
+/latest.json
+/ui-dump.xml
+/check-*.ps1
