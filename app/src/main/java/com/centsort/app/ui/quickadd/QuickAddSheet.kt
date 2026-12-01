@@ -1,6 +1,7 @@
 package com.centsort.app.ui.quickadd
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -214,13 +215,28 @@ private fun QuickAddHeader(
             Surface(
                 onClick = { accountExpanded = true },
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = if (selectedAccount != null) {
+                    BorderStroke(1.5.dp, Color(selectedAccount.color))
+                } else {
+                    null
+                }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (selectedAccount != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .background(
+                                    Color(selectedAccount.color),
+                                    RoundedCornerShape(5.dp)
+                                )
+                        )
+                    }
                     Text(
                         text = selectedAccount?.name ?: "",
                         style = MaterialTheme.typography.labelMedium,

@@ -47,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -86,6 +88,7 @@ fun AddTransactionBottomSheet(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var showDatePicker by remember { mutableStateOf(false) }
+    val amountFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         viewModel.reset()
@@ -205,7 +208,9 @@ fun AddTransactionBottomSheet(
                     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                     focusedContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(amountFocusRequester)
             )
 
             Text(
@@ -227,6 +232,9 @@ fun AddTransactionBottomSheet(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.onCategorySelect(category.id)
+                            if (uiState.amountInput.isBlank()) {
+                                amountFocusRequester.requestFocus()
+                            }
                         }
                     )
                 }

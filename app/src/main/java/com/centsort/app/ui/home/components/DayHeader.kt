@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import com.centsort.app.ui.home.DayGroup
 import com.centsort.app.util.formatEpochDay
 import com.centsort.app.util.formatKopecks
@@ -18,12 +19,15 @@ fun DayHeader(day: DayGroup) {
     Row(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = formatEpochDay(day.epochDay, locale),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
         Text(
             text = formatKopecks(net, locale),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
             color = if (net >= 0) {
                 MaterialTheme.colorScheme.primary
             } else {

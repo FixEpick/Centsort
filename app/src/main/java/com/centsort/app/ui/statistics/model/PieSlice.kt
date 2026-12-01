@@ -5,5 +5,7 @@ data class PieSlice(
     val label: String,
     val colorLong: Long,
     val amountKopecks: Long,
-    val fraction: Float
+    val fraction: Float,
+    /** Ресурс строки для синтетических секторов (режим «Баланс»). */
+    val labelRes: Int? = null
 )

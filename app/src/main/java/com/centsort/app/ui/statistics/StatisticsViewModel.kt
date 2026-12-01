@@ -7,6 +7,7 @@ import com.centsort.app.data.local.model.CategoryType
 import com.centsort.app.data.local.model.TransactionType
 import com.centsort.app.data.repository.CategoryRepository
 import com.centsort.app.data.repository.TransactionRepository
+import com.centsort.app.R
 import com.centsort.app.ui.home.HomeViewModel
 import com.centsort.app.ui.statistics.model.PieSlice
 import java.time.Month
@@ -30,8 +31,11 @@ import javax.inject.Inject
 private data class PeriodStats(
     val totalExpenseKopecks: Long,
     val previousExpenseKopecks: Long?,
+    val totalIncomeKopecks: Long,
+    val previousIncomeKopecks: Long?,
     val trend: List<TrendPoint>,
-    val topCounterparties: List<CounterpartyTotal>
+    val topCounterparties: List<CounterpartyTotal>,
+    val categoryStats: Map<String, CategoryPeriodStat>
 )
 
 private data class PeriodRange(
@@ -53,6 +57,7 @@ class StatisticsViewModel @Inject constructor(
     private val period = MutableStateFlow(StatsPeriod.MONTH)
     private val authorFilter = MutableStateFlow<String?>(null)
     private val myAuthorName = MutableStateFlow<String?>(null)
+    private val statsMode = MutableStateFlow(StatsMode.EXPENSES)
 
     private val periodRange = combine(period, yearMonth) { p, ym ->
         val (start, end) = when (p) {
@@ -78,31 +83,75 @@ class StatisticsViewModel @Inject constructor(
         else -> { tx -> tx.authorName == filter }
     }
 
-    private val pieSlicesFlow = filterContext.flatMapLatest { (range, filter, myName) ->
+    private val pieSlicesFlow = combine(filterContext, statsMode) { ctx, mode -> ctx to mode }
+        .flatMapLatest { (ctx, mode) ->
+        val (range, filter, myName) = ctx
         val pred = authorPredicate(filter, myName)
-        combine(
-            txRepo.observeBetween(range.startDay, range.endDay).map { txs -> txs.filter(pred) },
-            categoryRepo.observeByType(CategoryType.EXPENSE)
-        ) { txs, cats ->
-            val expense = txs.filter { it.type == TransactionType.EXPENSE }
-            val total = expense.sumOf { it.amountKopecks }
-            val catById = cats.associateBy { it.id }
-            expense
-                .groupBy { it.categoryId }
-                .mapNotNull { (catId, list) ->
-                    val cat = catById[catId] ?: return@mapNotNull null
-                    val sum = list.sumOf { it.amountKopecks }
-                    PieSlice(
-                        categoryId = cat.id,
-                        label = cat.name,
-                        colorLong = cat.color,
-                        amountKopecks = sum,
-                        fraction = if (total > 0) sum.toFloat() / total else 0f
+        when (mode) {
+            StatsMode.BALANCE -> txRepo.observeBetween(range.startDay, range.endDay)
+                .map { txs -> txs.filter(pred) }
+                .map { txs ->
+                    val income = txs.filter { it.type == TransactionType.INCOME }
+                        .sumOf { it.amountKopecks }
+                    val expense = txs.filter { it.type == TransactionType.EXPENSE }
+                        .sumOf { it.amountKopecks }
+                    val total = income + expense
+                    if (total <= 0) emptyList() else listOf(
+                        PieSlice(
+                            categoryId = BALANCE_INCOME_SLICE_ID,
+                            label = "",
+                            colorLong = BALANCE_INCOME_COLOR,
+                            amountKopecks = income,
+                            fraction = income.toFloat() / total,
+                            labelRes = R.string.stats_mode_income
+                        ),
+                        PieSlice(
+                            categoryId = BALANCE_EXPENSE_SLICE_ID,
+                            label = "",
+                            colorLong = BALANCE_EXPENSE_COLOR,
+                            amountKopecks = expense,
+                            fraction = expense.toFloat() / total,
+                            labelRes = R.string.stats_mode_expenses
+                        )
                     )
                 }
-                .sortedByDescending { it.amountKopecks }
+            StatsMode.EXPENSES, StatsMode.INCOME -> {
+                val txType = if (mode == StatsMode.EXPENSES) {
+                    TransactionType.EXPENSE
+                } else {
+                    TransactionType.INCOME
+                }
+                val catType = if (mode == StatsMode.EXPENSES) {
+                    CategoryType.EXPENSE
+                } else {
+                    CategoryType.INCOME
+                }
+                combine(
+                    txRepo.observeBetween(range.startDay, range.endDay)
+                        .map { txs -> txs.filter(pred) },
+                    categoryRepo.observeByType(catType)
+                ) { txs, cats ->
+                    val typed = txs.filter { it.type == txType }
+                    val total = typed.sumOf { it.amountKopecks }
+                    val catById = cats.associateBy { it.id }
+                    typed
+                        .groupBy { it.categoryId }
+                        .mapNotNull { (catId, list) ->
+                            val cat = catById[catId] ?: return@mapNotNull null
+                            val sum = list.sumOf { it.amountKopecks }
+                            PieSlice(
+                                categoryId = cat.id,
+                                label = cat.name,
+                                colorLong = cat.color,
+                                amountKopecks = sum,
+                                fraction = if (total > 0) sum.toFloat() / total else 0f
+                            )
+                        }
+                        .sortedByDescending { it.amountKopecks }
+                }
+            }
         }
-    }
+        }
 
     private val barGroupsFlow = filterContext.flatMapLatest { (range, filter, myName) ->
         val pred = authorPredicate(filter, myName)
@@ -135,7 +184,9 @@ class StatisticsViewModel @Inject constructor(
         }
     }
 
-    private val statsFlow = filterContext.flatMapLatest { (range, filter, myName) ->
+    private val statsFlow = combine(filterContext, statsMode) { ctx, mode -> ctx to mode }
+        .flatMapLatest { (ctx, mode) ->
+        val (range, filter, myName) = ctx
         val pred = authorPredicate(filter, myName)
         val prevRange = when (range.period) {
             StatsPeriod.MONTH -> {
@@ -152,15 +203,15 @@ class StatisticsViewModel @Inject constructor(
         val current = txRepo.observeBetween(range.startDay, range.endDay)
             .map { txs -> txs.filter(pred) }
         if (prevRange == null) {
-            current.map { txs -> buildStats(range, txs, null) }
+            current.map { txs -> buildStats(range, txs, null, mode) }
         } else {
             combine(
                 current,
                 txRepo.observeBetween(prevRange.first, prevRange.second)
                     .map { txs -> txs.filter(pred) }
-            ) { cur, prev -> buildStats(range, cur, prev) }
+            ) { cur, prev -> buildStats(range, cur, prev, mode) }
         }
-    }
+        }
 
     private val authorsFlow = filterContext.flatMapLatest { (range, _, myName) ->
         txRepo.observeBetween(range.startDay, range.endDay).map { txs ->
@@ -174,13 +225,53 @@ class StatisticsViewModel @Inject constructor(
     private fun buildStats(
         range: PeriodRange,
         current: List<com.centsort.app.domain.model.Transaction>,
-        previous: List<com.centsort.app.domain.model.Transaction>?
+        previous: List<com.centsort.app.domain.model.Transaction>?,
+        mode: StatsMode
     ): PeriodStats {
         val expenses = current.filter { it.type == TransactionType.EXPENSE }
+        val incomes = current.filter { it.type == TransactionType.INCOME }
         val total = expenses.sumOf { it.amountKopecks }
-        val prevTotal = previous
-            ?.filter { it.type == TransactionType.EXPENSE }
-            ?.sumOf { it.amountKopecks }
+        val totalIncome = incomes.sumOf { it.amountKopecks }
+        val prevExpenses = previous?.filter { it.type == TransactionType.EXPENSE }
+        val prevIncomes = previous?.filter { it.type == TransactionType.INCOME }
+        val prevTotal = prevExpenses?.sumOf { it.amountKopecks }
+        val prevTotalIncome = prevIncomes?.sumOf { it.amountKopecks }
+
+        val categoryStats = when (mode) {
+            StatsMode.BALANCE -> mapOf(
+                BALANCE_INCOME_SLICE_ID to CategoryPeriodStat(
+                    currentKopecks = totalIncome,
+                    previousKopecks = prevTotalIncome,
+                    count = incomes.size
+                ),
+                BALANCE_EXPENSE_SLICE_ID to CategoryPeriodStat(
+                    currentKopecks = total,
+                    previousKopecks = prevTotal,
+                    count = expenses.size
+                )
+            )
+            StatsMode.EXPENSES, StatsMode.INCOME -> {
+                val txType = if (mode == StatsMode.EXPENSES) {
+                    TransactionType.EXPENSE
+                } else {
+                    TransactionType.INCOME
+                }
+                val prevByCat = previous
+                    ?.filter { it.type == txType }
+                    ?.groupBy { it.categoryId }
+                current
+                    .filter { it.type == txType }
+                    .groupBy { it.categoryId }
+                    .mapValues { (catId, list) ->
+                        CategoryPeriodStat(
+                            currentKopecks = list.sumOf { it.amountKopecks },
+                            previousKopecks = prevByCat?.get(catId)
+                                ?.sumOf { it.amountKopecks },
+                            count = list.size
+                        )
+                    }
+            }
+        }
 
         val locale = Locale.getDefault()
         val trend = when (range.period) {
@@ -230,7 +321,15 @@ class StatisticsViewModel @Inject constructor(
             .sortedByDescending { it.amountKopecks }
             .take(5)
 
-        return PeriodStats(total, prevTotal, trend, counterparties)
+        return PeriodStats(
+            totalExpenseKopecks = total,
+            previousExpenseKopecks = prevTotal,
+            totalIncomeKopecks = totalIncome,
+            previousIncomeKopecks = prevTotalIncome,
+            trend = trend,
+            topCounterparties = counterparties,
+            categoryStats = categoryStats
+        )
     }
 
     private data class StatsBundle(
@@ -248,8 +347,8 @@ class StatisticsViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<StatisticsUiState> = combine(
-        bundleFlow, authorFilter, myAuthorName
-    ) { b, filter, myName ->
+        bundleFlow, authorFilter, myAuthorName, statsMode
+    ) { b, filter, myName, mode ->
         StatisticsUiState(
             yearMonth = b.range.yearMonth,
             period = b.range.period,
@@ -257,6 +356,10 @@ class StatisticsViewModel @Inject constructor(
             barGroups = b.bars,
             totalExpenseKopecks = b.stats.totalExpenseKopecks,
             previousExpenseKopecks = b.stats.previousExpenseKopecks,
+            totalIncomeKopecks = b.stats.totalIncomeKopecks,
+            previousIncomeKopecks = b.stats.previousIncomeKopecks,
+            statsMode = mode,
+            categoryStats = b.stats.categoryStats,
             trend = b.stats.trend,
             topCounterparties = b.stats.topCounterparties,
             partnerAuthors = b.partners,
@@ -276,6 +379,10 @@ class StatisticsViewModel @Inject constructor(
 
     fun onPeriodChange(newPeriod: StatsPeriod) {
         period.value = newPeriod
+    }
+
+    fun onModeChange(mode: StatsMode) {
+        statsMode.value = mode
     }
 
     fun onAuthorFilter(filter: String?) {

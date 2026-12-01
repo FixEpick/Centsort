@@ -35,6 +35,10 @@ class TransactionRepository @Inject constructor(
             list.map { it.toDomain() }
         }
 
+    /** Последняя добавленная операция (для быстрого повтора). */
+    fun observeLatest(): Flow<Transaction?> =
+        database.transactionDao().observeLatestWithCategory().map { it?.toDomain() }
+
     suspend fun sumByTypeBetween(type: TransactionType, startDay: Long, endDay: Long, accountId: String? = null): Long =
         database.transactionDao().sumByTypeBetween(type, startDay, endDay, accountId) ?: 0L
 

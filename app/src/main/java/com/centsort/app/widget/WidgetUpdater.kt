@@ -36,12 +36,15 @@ class WidgetUpdater @Inject constructor(
     }
 
     fun refreshAll() {
+        refreshProvider(CentsortWidgetProvider::class.java)
+        refreshProvider(CentsortWidgetProviderMedium::class.java)
+    }
+
+    private fun refreshProvider(providerClass: Class<*>) {
         val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(
-            ComponentName(context, CentsortWidgetProvider::class.java)
-        )
+        val ids = manager.getAppWidgetIds(ComponentName(context, providerClass))
         if (ids.isEmpty()) return
-        val intent = Intent(context, CentsortWidgetProvider::class.java).apply {
+        val intent = Intent(context, providerClass).apply {
             action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
         }

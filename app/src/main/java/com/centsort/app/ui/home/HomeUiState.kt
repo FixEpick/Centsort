@@ -30,6 +30,8 @@ data class TransferItem(val transfer: Transfer) : HomeItem {
 data class HomeUiState(
     val yearMonth: YearMonth,
     val balanceKopecks: Long,
+    val monthIncomeKopecks: Long = 0L,
+    val monthExpenseKopecks: Long = 0L,
     val days: List<DayGroup>,
     val budgets: List<BudgetProgress>,
     val accounts: List<Account> = emptyList(),

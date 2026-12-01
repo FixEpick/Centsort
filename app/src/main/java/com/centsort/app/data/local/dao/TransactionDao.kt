@@ -175,6 +175,24 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE dateEpochDay BETWEEN :startDay AND :endDay AND is_deleted = 0")
     fun observeAllBetween(startDay: Long, endDay: Long): Flow<List<TransactionEntity>>
 
+    /** Последняя операция пользователя (для «повторить» на главном экране). */
+    @Query(
+        "SELECT t.*, c.name AS categoryName, c.color AS categoryColor, c.icon AS categoryIcon " +
+            "FROM transactions t INNER JOIN categories c ON t.categoryId = c.id " +
+            "WHERE t.is_deleted = 0 " +
+            "ORDER BY t.createdAt DESC LIMIT 1"
+    )
+    fun observeLatestWithCategory(): Flow<TransactionWithCategory?>
+
+    /** Последние N операций с категориями (виджет). */
+    @Query(
+        "SELECT t.*, c.name AS categoryName, c.color AS categoryColor, c.icon AS categoryIcon " +
+            "FROM transactions t INNER JOIN categories c ON t.categoryId = c.id " +
+            "WHERE t.is_deleted = 0 " +
+            "ORDER BY t.createdAt DESC LIMIT :limit"
+    )
+    suspend fun getLatestWithCategory(limit: Int): List<TransactionWithCategory>
+
     @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0")
     suspend fun count(): Int
 

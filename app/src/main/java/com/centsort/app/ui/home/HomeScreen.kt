@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -22,7 +26,8 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -30,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,23 +54,25 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.centsort.app.R
 import com.centsort.app.data.local.model.TransactionType
 import com.centsort.app.domain.model.SavingsGoal
+import com.centsort.app.domain.model.Transaction
 import com.centsort.app.ui.common.empty.EmptyState
 import com.centsort.app.ui.goals.components.GoalTopUpDialog
+import com.centsort.app.ui.goals.components.GoalWithdrawDialog
 import com.centsort.app.ui.home.add.AddTransactionBottomSheet
-import com.centsort.app.ui.home.components.BudgetStrip
+import com.centsort.app.ui.home.components.BudgetsAndGoalsStrip
 import com.centsort.app.ui.home.components.DayHeader
-import com.centsort.app.ui.home.components.GoalsTeaserBlock
 import com.centsort.app.ui.home.components.InsightsSection
 import com.centsort.app.ui.home.components.MonthSwitcher
 import com.centsort.app.ui.home.components.ReceiptDetailsBottomSheet
 import com.centsort.app.ui.home.components.RecurringPaymentsBlock
 import com.centsort.app.ui.home.components.TransactionRow
 import com.centsort.app.ui.home.components.TransferRow
+import com.centsort.app.ui.theme.LocalIncomeColor
 import com.centsort.app.util.formatKopecks
 import com.centsort.app.widget.WidgetDeepLink
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     snackbarHostState: SnackbarHostState,
@@ -80,6 +88,10 @@ fun HomeScreen(
     var showAddSheet by remember { mutableStateOf(false) }
     var sheetInitialType by remember { mutableStateOf<TransactionType?>(null) }
     var topUpGoal by remember { mutableStateOf<SavingsGoal?>(null) }
+    var withdrawGoal by remember { mutableStateOf<SavingsGoal?>(null) }
+    var goalActionsFor by remember { mutableStateOf<SavingsGoal?>(null) }
+    var repeatCandidate by remember { mutableStateOf<Transaction?>(null) }
+    val lastTransaction by viewModel.lastTransaction.collectAsState()
 
     LaunchedEffect(Unit) {
         for (type in WidgetDeepLink.channel) {
@@ -103,7 +115,7 @@ fun HomeScreen(
             ) { balance ->
                 Text(
                     text = formatKopecks(balance, Locale.getDefault()),
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.displayMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
@@ -114,6 +126,28 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.home_month_income,
+                        formatKopecks(uiState.monthIncomeKopecks, Locale.getDefault())
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = LocalIncomeColor.current
+                )
+                Text(
+                    text = stringResource(
+                        R.string.home_month_expense,
+                        formatKopecks(uiState.monthExpenseKopecks, Locale.getDefault())
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
 
             RecurringPaymentsBlock(
                 payments = uiState.recurringPayments,
@@ -183,9 +217,12 @@ fun HomeScreen(
                 }
             }
 
-            BudgetStrip(
+            BudgetsAndGoalsStrip(
                 budgets = uiState.budgets,
-                onClick = { onBudgetClick(uiState.yearMonth) }
+                goal = uiState.activeGoal,
+                onBudgetClick = { onBudgetClick(uiState.yearMonth) },
+                onGoalClick = onGoalsClick,
+                onGoalLongClick = { goalActionsFor = it }
             )
 
             LazyColumn(
@@ -195,16 +232,6 @@ fun HomeScreen(
             ) {
                 item {
                     InsightsSection(insights = uiState.insights)
-                }
-
-                uiState.activeGoal?.let { goal ->
-                    item {
-                        GoalsTeaserBlock(
-                            goal = goal,
-                            onTopUp = { topUpGoal = goal },
-                            onOpen = onGoalsClick
-                        )
-                    }
                 }
 
                 if (uiState.days.isEmpty() && !uiState.isLoading) {
@@ -226,8 +253,11 @@ fun HomeScreen(
                         Column {
                             DayHeader(day = day)
                             day.items.forEach { item ->
-                                SwipeToDeleteRow(
+                                SwipeActionRow(
                                     onDelete = { viewModel.onDelete(item) },
+                                    onRepeat = (item as? TransactionItem)?.let { ti ->
+                                        { viewModel.repeatTransaction(ti.transaction) }
+                                    },
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     when (item) {
@@ -245,21 +275,33 @@ fun HomeScreen(
             }
         }
 
-        FloatingActionButton(
-            onClick = {
-                sheetInitialType = null
-                showAddSheet = true
-            },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+        val haptic = LocalHapticFeedback.current
+        Surface(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp)
+                .size(56.dp)
+                .combinedClickable(
+                    onClick = {
+                        sheetInitialType = null
+                        showAddSheet = true
+                    },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        lastTransaction?.let { repeatCandidate = it }
+                    }
+                ),
+            shape = FloatingActionButtonDefaults.shape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shadowElevation = 6.dp
         ) {
-            Icon(
-                imageVector = Icons.Filled.Add,
-                contentDescription = stringResource(R.string.cd_fab_add)
-            )
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.cd_fab_add)
+                )
+            }
         }
 
     }
@@ -298,12 +340,83 @@ fun HomeScreen(
             }
         )
     }
+
+    withdrawGoal?.let { goal ->
+        GoalWithdrawDialog(
+            goal = goal,
+            accounts = uiState.accounts,
+            onDismiss = { withdrawGoal = null },
+            onConfirm = { amount, toAccount ->
+                viewModel.withdrawGoal(goal.id, amount, toAccount)
+                withdrawGoal = null
+            }
+        )
+    }
+
+    repeatCandidate?.let { tx ->
+        AlertDialog(
+            onDismissRequest = { repeatCandidate = null },
+            title = { Text(stringResource(R.string.repeat_last_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.repeat_last_body,
+                        tx.categoryName,
+                        formatKopecks(tx.amountKopecks, Locale.getDefault())
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.repeatTransaction(tx)
+                    repeatCandidate = null
+                }) {
+                    Text(stringResource(R.string.action_repeat))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { repeatCandidate = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    goalActionsFor?.let { goal ->
+        AlertDialog(
+            onDismissRequest = { goalActionsFor = null },
+            title = { Text(stringResource(R.string.goal_quick_actions)) },
+            text = { Text(goal.name) },
+            confirmButton = {
+                TextButton(onClick = {
+                    goalActionsFor = null
+                    topUpGoal = goal
+                }) {
+                    Text(stringResource(R.string.goals_topup_confirm))
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        goalActionsFor = null
+                        withdrawGoal = goal
+                    }) {
+                        Text(stringResource(R.string.goals_withdraw_confirm))
+                    }
+                    TextButton(onClick = { goalActionsFor = null }) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SwipeToDeleteRow(
+private fun SwipeActionRow(
     onDelete: () -> Unit,
+    onRepeat: (() -> Unit)?,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -311,20 +424,36 @@ private fun SwipeToDeleteRow(
 
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = false,
+        enableDismissFromStartToEnd = onRepeat != null,
         modifier = modifier,
         backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.errorContainer)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Text(
-                    text = stringResource(R.string.snackbar_deleted),
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_repeat),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.errorContainer)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Text(
+                        text = stringResource(R.string.snackbar_deleted),
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
             }
         },
         content = {
@@ -339,10 +468,18 @@ private fun SwipeToDeleteRow(
 
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(dismissState.currentValue) {
-        if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            onDelete()
-            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+        when (dismissState.currentValue) {
+            SwipeToDismissBoxValue.EndToStart -> {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onDelete()
+                dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+            }
+            SwipeToDismissBoxValue.StartToEnd -> {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onRepeat?.invoke()
+                dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+            }
+            else -> Unit
         }
     }
 }

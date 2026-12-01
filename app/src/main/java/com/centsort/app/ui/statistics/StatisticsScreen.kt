@@ -1,18 +1,26 @@
 package com.centsort.app.ui.statistics
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -28,9 +36,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,10 +53,10 @@ import com.centsort.app.ui.statistics.components.BarLegend
 import com.centsort.app.ui.statistics.components.PieChart
 import com.centsort.app.ui.statistics.components.PieLegend
 import com.centsort.app.ui.statistics.components.TrendChart
+import com.centsort.app.ui.statistics.model.PieSlice
 import com.centsort.app.util.formatKopecks
-import java.time.Month
-import java.time.format.TextStyle as DateTextStyle
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,23 +67,6 @@ fun StatisticsScreen(
     var selectedSliceId by remember { mutableStateOf<String?>(null) }
 
     val locale = Locale.getDefault()
-    val comparison = remember(uiState.totalExpenseKopecks, uiState.previousExpenseKopecks, uiState.period, uiState.yearMonth) {
-        val prev = uiState.previousExpenseKopecks ?: return@remember null
-        val delta = uiState.totalExpenseKopecks - prev
-        val percent = if (prev > 0) delta * 100 / prev else null
-        val percentText = when {
-            percent == null -> "—"
-            percent > 0 -> "+$percent%"
-            else -> "$percent%"
-        }
-        val periodLabel = when (uiState.period) {
-            StatsPeriod.MONTH -> Month.of(uiState.yearMonth.minusMonths(1).monthValue)
-                .getDisplayName(DateTextStyle.FULL, locale)
-            StatsPeriod.YEAR -> (uiState.yearMonth.year - 1).toString()
-            StatsPeriod.ALL -> return@remember null
-        }
-        percentText to periodLabel
-    }
 
     Scaffold(
         topBar = {
@@ -174,8 +168,49 @@ fun StatisticsScreen(
             }
 
             item {
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    StatsMode.entries.forEachIndexed { index, m ->
+                        SegmentedButton(
+                            selected = uiState.statsMode == m,
+                            onClick = {
+                                selectedSliceId = null
+                                viewModel.onModeChange(m)
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = StatsMode.entries.size
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    when (m) {
+                                        StatsMode.EXPENSES -> R.string.stats_mode_expenses
+                                        StatsMode.INCOME -> R.string.stats_mode_income
+                                        StatsMode.BALANCE -> R.string.stats_mode_balance
+                                    }
+                                ),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
                 Text(
-                    text = stringResource(R.string.stats_expense_pie_title),
+                    text = stringResource(
+                        when (uiState.statsMode) {
+                            StatsMode.EXPENSES -> R.string.stats_expense_pie_title
+                            StatsMode.INCOME -> R.string.stats_income_pie_title
+                            StatsMode.BALANCE -> R.string.stats_balance_pie_title
+                        }
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
                 )
@@ -205,24 +240,17 @@ fun StatisticsScreen(
                         onSelect = { selectedSliceId = it }
                     )
                 }
-                comparison?.let { (percentText, periodLabel) ->
-                    item {
-                        val delta = uiState.totalExpenseKopecks - uiState.previousExpenseKopecks!!
-                        val color = when {
-                            delta < 0 -> MaterialTheme.colorScheme.primary
-                            delta > 0 -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                item {
+                    PeriodComparisonRow(uiState = uiState)
+                }
+                selectedSliceId?.let { id ->
+                    uiState.pieSlices.find { it.categoryId == id }?.let { slice ->
+                        item {
+                            SelectedCategoryCard(
+                                slice = slice,
+                                stat = uiState.categoryStats[id]
+                            )
                         }
-                        Text(
-                            text = stringResource(
-                                R.string.stats_comparison,
-                                percentText,
-                                periodLabel
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = color,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
                     }
                 }
             }
@@ -311,6 +339,201 @@ fun StatisticsScreen(
             } else {
                 item { BarChart(uiState.barGroups, Modifier.fillMaxWidth().height(240.dp)) }
                 item { BarLegend() }
+            }
+        }
+    }
+}
+
+private data class ComparisonItem(
+    val labelRes: Int,
+    val currentKopecks: Long,
+    val previousKopecks: Long?,
+    val goodWhenDeltaPositive: Boolean
+)
+
+@Composable
+private fun PeriodComparisonRow(uiState: StatisticsUiState) {
+    val locale = Locale.getDefault()
+    val net = uiState.totalIncomeKopecks - uiState.totalExpenseKopecks
+    val prevNet = if (uiState.previousIncomeKopecks != null &&
+        uiState.previousExpenseKopecks != null
+    ) {
+        uiState.previousIncomeKopecks!! - uiState.previousExpenseKopecks!!
+    } else {
+        null
+    }
+    val items = listOf(
+        ComparisonItem(
+            R.string.stats_mode_expenses,
+            uiState.totalExpenseKopecks,
+            uiState.previousExpenseKopecks,
+            goodWhenDeltaPositive = false
+        ),
+        ComparisonItem(
+            R.string.stats_mode_income,
+            uiState.totalIncomeKopecks,
+            uiState.previousIncomeKopecks,
+            goodWhenDeltaPositive = true
+        ),
+        ComparisonItem(
+            R.string.stats_mode_balance,
+            net,
+            prevNet,
+            goodWhenDeltaPositive = true
+        )
+    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+    ) {
+        items.forEach { item ->
+            ComparisonCard(item = item, locale = locale, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun ComparisonCard(
+    item: ComparisonItem,
+    locale: Locale,
+    modifier: Modifier = Modifier
+) {
+    val prev = item.previousKopecks
+    val delta = prev?.let { item.currentKopecks - it }
+    val percent = if (prev != null && prev > 0 && delta != null) {
+        delta * 100 / prev
+    } else {
+        null
+    }
+    val (arrow, deltaColor) = when {
+        delta == null || percent == null -> "—" to MaterialTheme.colorScheme.onSurfaceVariant
+        delta > 0 -> "↑" to if (item.goodWhenDeltaPositive) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.error
+        }
+        delta < 0 -> "↓" to if (item.goodWhenDeltaPositive) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.primary
+        }
+        else -> "→" to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val percentText = percent?.let {
+        (if (it > 0) "+" else "") + "$it%"
+    } ?: ""
+
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(
+                text = stringResource(item.labelRes),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = formatKopecks(item.currentKopecks, locale),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "$arrow $percentText".trim(),
+                style = MaterialTheme.typography.labelSmall,
+                color = deltaColor,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectedCategoryCard(
+    slice: PieSlice,
+    stat: CategoryPeriodStat?
+) {
+    val locale = Locale.getDefault()
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color(slice.colorLong))
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = slice.labelRes?.let { stringResource(it) } ?: slice.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = formatKopecks(slice.amountKopecks, locale),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Text(
+                text = stringResource(
+                    R.string.stats_percent,
+                    (slice.fraction * 100).roundToInt()
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            stat?.let { s ->
+                Text(
+                    text = stringResource(R.string.stats_ops_count, s.count),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                s.previousKopecks?.let { prev ->
+                    val delta = s.currentKopecks - prev
+                    val percent = if (prev > 0) delta * 100 / prev else null
+                    val color = when {
+                        delta > 0 -> MaterialTheme.colorScheme.error
+                        delta < 0 -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    val arrow = when {
+                        delta > 0 -> "↑"
+                        delta < 0 -> "↓"
+                        else -> "→"
+                    }
+                    val percentText = percent?.let {
+                        (if (it > 0) "+" else "") + "$it%"
+                    } ?: "—"
+                    Text(
+                        text = stringResource(R.string.stats_vs_prev_month) +
+                            " $arrow $percentText",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = color
+                    )
+                }
             }
         }
     }

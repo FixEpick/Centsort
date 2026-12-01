@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Card
@@ -12,7 +13,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -22,15 +28,19 @@ import com.centsort.app.domain.model.Insight
 import com.centsort.app.util.formatKopecks
 import java.util.Locale
 
-private const val MAX_VISIBLE_INSIGHTS = 3
-
+/**
+ * Сворачиваемые подсказки: по умолчанию видна только самая критичная,
+ * остальные раскрываются кнопкой «Показать ещё (N)».
+ */
 @Composable
 fun InsightsSection(
     insights: List<Insight>,
     modifier: Modifier = Modifier
 ) {
     if (insights.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
     val locale = Locale.getDefault()
+    val visible = if (expanded) insights else insights.take(1)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -43,8 +53,24 @@ fun InsightsSection(
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary
         )
-        insights.take(MAX_VISIBLE_INSIGHTS).forEach { insight ->
+        visible.forEach { insight ->
             InsightCard(insight = insight, locale = locale)
+        }
+        if (insights.size > 1) {
+            TextButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.align(Alignment.Start)
+            ) {
+                Text(
+                    text = if (expanded) {
+                        stringResource(R.string.insights_show_less)
+                    } else {
+                        stringResource(R.string.insights_show_more, insights.size - 1)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }
@@ -82,6 +108,7 @@ private fun InsightCard(insight: Insight, locale: Locale) {
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer
         )

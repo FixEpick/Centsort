@@ -6,6 +6,7 @@ import com.centsort.app.data.datastore.SettingsDataStore
 import com.centsort.app.data.local.dao.CategorySum
 import com.centsort.app.data.local.entity.LineItemEntity
 import com.centsort.app.data.local.entity.ReceiptEntity
+import com.centsort.app.data.local.model.TransactionSource
 import com.centsort.app.data.local.model.TransactionType
 import com.centsort.app.data.repository.AccountRepository
 import com.centsort.app.data.repository.BudgetRepository
@@ -35,7 +36,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.centsort.app.util.todayEpochDay
 import java.time.YearMonth
+import java.util.UUID
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -72,6 +75,10 @@ class HomeViewModel @Inject constructor(
         val accounts: List<Account>,
         val accountId: String?
     )
+
+    /** Последняя операция — для «повторить» по долгому нажатию на FAB. */
+    val lastTransaction: StateFlow<Transaction?> = transactionRepository.observeLatest()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val monthDataFlow = combine(
         selectedMonth,
@@ -128,7 +135,12 @@ class HomeViewModel @Inject constructor(
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
-            HomeUiState(YearMonth.now(), 0, emptyList(), emptyList())
+            HomeUiState(
+                yearMonth = YearMonth.now(),
+                balanceKopecks = 0,
+                days = emptyList(),
+                budgets = emptyList()
+            )
         )
 
     private fun buildUiState(
@@ -182,9 +194,18 @@ class HomeViewModel @Inject constructor(
             )
         }
 
+        val monthIncome = data2.transactions
+            .filter { it.type == TransactionType.INCOME }
+            .sumOf { it.amountKopecks }
+        val monthExpense = data2.transactions
+            .filter { it.type == TransactionType.EXPENSE }
+            .sumOf { it.amountKopecks }
+
         return HomeUiState(
             yearMonth = month,
             balanceKopecks = balance,
+            monthIncomeKopecks = monthIncome,
+            monthExpenseKopecks = monthExpense,
             days = days,
             budgets = budgets,
             accounts = data2.accounts,
@@ -283,6 +304,29 @@ class HomeViewModel @Inject constructor(
     fun topUpGoal(goalId: String, amountKopecks: Long, fromAccountId: String?) {
         viewModelScope.launch {
             savingsGoalRepository.topUp(goalId, amountKopecks, fromAccountId)
+        }
+    }
+
+    fun withdrawGoal(goalId: String, amountKopecks: Long, toAccountId: String?) {
+        viewModelScope.launch {
+            savingsGoalRepository.withdraw(goalId, amountKopecks, toAccountId)
+        }
+    }
+
+    /** Мгновенный повтор операции: копия на сегодняшнюю дату. */
+    fun repeatTransaction(transaction: Transaction) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            transactionRepository.insert(
+                transaction.copy(
+                    id = UUID.randomUUID().toString(),
+                    dateEpochDay = todayEpochDay(),
+                    source = TransactionSource.MANUAL,
+                    receiptId = null,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
         }
     }
 

@@ -61,7 +61,7 @@ fun PieLegend(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = slice.label,
+                    text = slice.labelRes?.let { stringResource(it) } ?: slice.label,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (isSelected) {
                         androidx.compose.ui.text.font.FontWeight.SemiBold

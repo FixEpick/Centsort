@@ -5,8 +5,10 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -86,7 +88,14 @@ class MainActivity : AppCompatActivity() {
             }
 
             CentsortTheme(themeMode = themeMode) {
-                Surface(modifier = Modifier.fillMaxSize()) {
+                val backgroundColor by animateColorAsState(
+                    targetValue = MaterialTheme.colorScheme.background,
+                    label = "themeBackground"
+                )
+                Surface(
+                    color = backgroundColor,
+                    modifier = Modifier.fillMaxSize()
+                ) {
                     when {
                         prefs == null -> Unit
                         !prefs!!.onboardingCompleted -> {

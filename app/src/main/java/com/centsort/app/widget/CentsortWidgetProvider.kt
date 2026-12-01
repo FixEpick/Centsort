@@ -8,24 +8,13 @@ import android.content.Intent
 import android.widget.RemoteViews
 import com.centsort.app.QuickAddActivity
 import com.centsort.app.R
-import com.centsort.app.data.local.CentsortDatabase
 import com.centsort.app.data.local.model.TransactionType
 import com.centsort.app.util.formatKopecks
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.Locale
-
-@EntryPoint
-@InstallIn(SingletonComponent::class)
-interface WidgetEntryPoint {
-    fun database(): CentsortDatabase
-}
 
 class CentsortWidgetProvider : AppWidgetProvider() {
 
@@ -37,10 +26,12 @@ class CentsortWidgetProvider : AppWidgetProvider() {
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                val balanceText = runCatching { computeTotalBalance(context) }
-                    .getOrDefault(0L)
-                    .let { formatKopecks(it, Locale.getDefault()) }
                 for (id in appWidgetIds) {
+                    val accountId = WidgetPrefs.getAccountId(context, id)
+                    val balanceText = runCatching {
+                        WidgetData.balance(context, accountId)
+                    }.getOrDefault(0L)
+                        .let { formatKopecks(it, Locale.getDefault()) }
                     val views = RemoteViews(context.packageName, R.layout.widget_centsort)
                     views.setTextViewText(R.id.widget_balance, balanceText)
                     views.setOnClickPendingIntent(
@@ -59,25 +50,16 @@ class CentsortWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private suspend fun computeTotalBalance(context: Context): Long {
-        val db = EntryPointAccessors.fromApplication(
-            context.applicationContext,
-            WidgetEntryPoint::class.java
-        ).database()
-        var total = 0L
-        db.accountDao().getAll()
-            .filter { !it.isArchived }
-            .forEach { account ->
-                val income = db.transactionDao().sumIncomeByAccount(account.id)
-                val expense = db.transactionDao().sumExpenseByAccount(account.id)
-                val incTransfers = db.transferDao().sumIncomingForAccount(account.id)
-                val outTransfers = db.transferDao().sumOutgoingForAccount(account.id)
-                total += account.initialBalanceKopecks + income - expense + incTransfers - outTransfers
-            }
-        return total
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        appWidgetIds.forEach { WidgetPrefs.remove(context, it) }
+        super.onDeleted(context, appWidgetIds)
     }
 
-    private fun pendingIntent(context: Context, type: TransactionType, widgetId: Int): PendingIntent {
+    private fun pendingIntent(
+        context: Context,
+        type: TransactionType,
+        widgetId: Int
+    ): PendingIntent {
         val intent = Intent(context, QuickAddActivity::class.java).apply {
             putExtra(QuickAddActivity.EXTRA_TRANSACTION_TYPE, type.name)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
