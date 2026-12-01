@@ -93,10 +93,14 @@ open class GitHubUpdateManager @Inject constructor(
     }.flowOn(Dispatchers.IO)
 
     /** Фоновая загрузка APK конкретной версии (для AutoUpdateWorker). */
-    suspend fun downloadApkToFile(apkUrl: String, target: File): Boolean =
+    open suspend fun downloadApkToFile(
+        apkUrl: String,
+        target: File,
+        onProgress: suspend (Int) -> Unit = {}
+    ): Boolean =
         withContext(Dispatchers.IO) {
             try {
-                downloadToFile(apkUrl, target) {}
+                downloadToFile(apkUrl, target, onProgress)
                 true
             } catch (e: Exception) {
                 Log.e(TAG, "downloadApkToFile failed: ${e.javaClass.simpleName}: ${e.message}", e)

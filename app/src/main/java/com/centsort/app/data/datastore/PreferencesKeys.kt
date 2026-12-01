@@ -20,6 +20,8 @@ object PreferencesKeys {
     val INSIGHTS_ENABLED = booleanPreferencesKey("insights_enabled")
     val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
     val AUTO_UPDATE_DOWNLOAD = booleanPreferencesKey("auto_update_download")
+    val CACHED_UPDATE_VERSION = stringPreferencesKey("cached_update_version")
+    val CACHED_UPDATE_PATH = stringPreferencesKey("cached_update_path")
     val FAMILY_ENABLED = booleanPreferencesKey("family_enabled")
     val FAMILY_AUTHOR = stringPreferencesKey("family_author")
     val FAMILY_PASSWORD = stringPreferencesKey("family_password")

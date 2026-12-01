@@ -169,6 +169,21 @@ class SettingsDataStore @Inject constructor(
         }
     }
 
+    /** Пара (version, apkPath) последней успешно предзагруженной версии. */
+    suspend fun getCachedUpdate(): Pair<String, String>? {
+        val prefs = dataStore.data.first()
+        val version = prefs[PreferencesKeys.CACHED_UPDATE_VERSION] ?: return null
+        val path = prefs[PreferencesKeys.CACHED_UPDATE_PATH] ?: return null
+        return version to path
+    }
+
+    suspend fun setCachedUpdate(version: String, apkPath: String) {
+        dataStore.edit { prefs ->
+            prefs[PreferencesKeys.CACHED_UPDATE_VERSION] = version
+            prefs[PreferencesKeys.CACHED_UPDATE_PATH] = apkPath
+        }
+    }
+
     val familySettings: Flow<FamilySettings> = dataStore.data.map { prefs ->
         FamilySettings(
             enabled = prefs[PreferencesKeys.FAMILY_ENABLED] ?: false,

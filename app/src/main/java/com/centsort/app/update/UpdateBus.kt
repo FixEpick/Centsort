@@ -28,6 +28,14 @@ class UpdateBus @Inject constructor() {
     private val _installEvents = MutableSharedFlow<InstallEvent>(extraBufferCapacity = 4)
     val installEvents: SharedFlow<InstallEvent> = _installEvents.asSharedFlow()
 
+    /** Счётчик запросов открыть диалог обновления (deep-link из уведомления). */
+    private val _updateDialogRequests = MutableStateFlow(0)
+    val updateDialogRequests: StateFlow<Int> = _updateDialogRequests.asStateFlow()
+
+    fun requestUpdateDialog() {
+        _updateDialogRequests.value += 1
+    }
+
     fun show(update: AvailableUpdate) {
         _available.value = update
     }

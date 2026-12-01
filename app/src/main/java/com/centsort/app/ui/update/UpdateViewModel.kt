@@ -31,6 +31,7 @@ class UpdateViewModel @Inject constructor(
 
     val available: StateFlow<UpdateBus.AvailableUpdate?> = bus.available
     val installEvents = bus.installEvents
+    val updateDialogRequests = bus.updateDialogRequests
 
     private val _autoDownloadUpdates = MutableStateFlow(true)
     val autoDownloadUpdates: StateFlow<Boolean> = _autoDownloadUpdates.asStateFlow()
@@ -38,6 +39,9 @@ class UpdateViewModel @Inject constructor(
     /** true, если APK новой версии уже предзагружен фоновым воркером. */
     private val _installReady = MutableStateFlow(false)
     val installReady: StateFlow<Boolean> = _installReady.asStateFlow()
+
+    /** Валидный путь к предзагруженному APK (из DataStore-кэша). */
+    private var cachedApkPath: String? = null
 
     private val _isChecking = MutableStateFlow(false)
     val isChecking: StateFlow<Boolean> = _isChecking.asStateFlow()
@@ -76,7 +80,7 @@ class UpdateViewModel @Inject constructor(
             _isChecking.value = true
             when (val result = manager.checkForUpdates()) {
                 is UpdateCheckResult.UpdateAvailable -> {
-                    _installReady.value = manager.isApkDownloaded(result.version)
+                    resolveInstallReady(result.version)
                     bus.show(
                         UpdateBus.AvailableUpdate(
                             version = result.version,
@@ -103,7 +107,10 @@ class UpdateViewModel @Inject constructor(
         }
         _permissionRequired.value = false
         // APK уже предзагружен фоновым воркером — ставим сразу, без скачивания
-        val preloaded = manager.preloadedApkFile(update.version)
+        val preloaded = cachedApkPath
+            ?.let { java.io.File(it) }
+            ?.takeIf { it.exists() && it.length() > 0L }
+            ?: manager.preloadedApkFile(update.version)
         if (_installReady.value && preloaded.exists()) {
             manager.installApk(preloaded)
             return
@@ -124,6 +131,25 @@ class UpdateViewModel @Inject constructor(
                 _downloadProgress.value = -1
                 _downloadError.value =
                     "${e.javaClass.simpleName}: ${e.message ?: "unknown"}"
+            }
+        }
+    }
+
+    /** Проверяет DataStore-кэш и файл на диске — без сетевого запроса. */
+    private fun resolveInstallReady(version: String) {
+        viewModelScope.launch {
+            val cached = settingsDataStore.getCachedUpdate()
+            val cachedFile = cached
+                ?.takeIf { it.first == version }
+                ?.second
+                ?.let { java.io.File(it) }
+                ?.takeIf { it.exists() && it.length() > 0L }
+            if (cachedFile != null) {
+                cachedApkPath = cachedFile.absolutePath
+                _installReady.value = true
+            } else {
+                cachedApkPath = null
+                _installReady.value = manager.isApkDownloaded(version)
             }
         }
     }

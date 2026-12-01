@@ -29,6 +29,7 @@ import com.centsort.app.ui.security.PinEnterScreen
 import androidx.lifecycle.lifecycleScope
 import com.centsort.app.data.repository.FamilySyncRepository
 import com.centsort.app.ui.theme.CentsortTheme
+import com.centsort.app.update.UpdateBus
 import com.centsort.app.widget.WidgetDeepLink
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -43,6 +44,9 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var familySyncRepository: FamilySyncRepository
 
+    @Inject
+    lateinit var updateBus: UpdateBus
+
     override fun onCreate(savedInstanceState: Bundle?) {
         var splashReady = false
         installSplashScreen().setKeepOnScreenCondition { !splashReady }
@@ -52,6 +56,9 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState == null) {
             parseType(intent)?.let(WidgetDeepLink::send)
+            if (intent.getBooleanExtra(EXTRA_OPEN_UPDATE_DIALOG, false)) {
+                updateBus.requestUpdateDialog()
+            }
         }
 
         setContent {
@@ -112,6 +119,9 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         parseType(intent)?.let(WidgetDeepLink::send)
+        if (intent.getBooleanExtra(EXTRA_OPEN_UPDATE_DIALOG, false)) {
+            updateBus.requestUpdateDialog()
+        }
     }
 
     private fun parseType(intent: Intent): TransactionType? {
@@ -121,5 +131,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_OPEN_ADD_TRANSACTION = "open_add_transaction"
+        const val EXTRA_OPEN_UPDATE_DIALOG = "open_update_dialog"
     }
 }

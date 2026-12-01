@@ -34,11 +34,16 @@ fun CentsortRoot(
     val showBottomBar = currentRoute in setOf("home", "statistics", "categories", "settings")
     val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
     val availableUpdate by updateViewModel.available.collectAsStateWithLifecycle()
+    val updateDialogRequests by updateViewModel.updateDialogRequests.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         updateViewModel.installEvents.collect { event ->
             snackbarHostState.showSnackbar(event.message)
         }
+    }
+
+    LaunchedEffect(updateDialogRequests) {
+        if (updateDialogRequests > 0) updateViewModel.checkForUpdates(isManual = false)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

@@ -38,23 +38,7 @@ class UpdateNotifications @Inject constructor(
 
     /** «Доступно обновление Centsort vX.Y.Z — нажмите для установки». */
     fun showUpdateReady(version: String) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
-
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            4,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+        if (!canNotify()) return
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
@@ -62,15 +46,61 @@ class UpdateNotifications @Inject constructor(
             .setContentText(
                 context.getString(R.string.notification_update_ready_text, version)
             )
-            .setContentIntent(pendingIntent)
+            .setContentIntent(updatePendingIntent())
             .setAutoCancel(true)
             .build()
 
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
     }
 
+    /** Прогресс фоновой загрузки; обновления троттлятся раз в ~600 мс. */
+    fun showUpdateProgress(version: String, percent: Int) {
+        if (!canNotify()) return
+        val now = System.currentTimeMillis()
+        if (now - lastProgressNotifyAt < PROGRESS_THROTTLE_MS) return
+        lastProgressNotifyAt = now
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(context.getString(R.string.notification_update_ready_title))
+            .setContentText(
+                context.getString(R.string.notification_update_downloading_text, version, percent)
+            )
+            .setProgress(100, percent, false)
+            .setOngoing(true)
+            .setContentIntent(updatePendingIntent())
+            .build()
+
+        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun canNotify(): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    private fun updatePendingIntent(): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            putExtra(MainActivity.EXTRA_OPEN_UPDATE_DIALOG, true)
+        }
+        return PendingIntent.getActivity(
+            context,
+            4,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+    }
+
     companion object {
         const val CHANNEL_ID = "app_updates"
         private const val NOTIFICATION_ID = 1005
+        private const val PROGRESS_THROTTLE_MS = 600L
+        @Volatile private var lastProgressNotifyAt = 0L
     }
 }
