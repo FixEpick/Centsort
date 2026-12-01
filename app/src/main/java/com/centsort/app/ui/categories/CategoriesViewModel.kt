@@ -128,6 +128,9 @@ class CategoriesViewModel @Inject constructor(
 
     fun onMoveDown(index: Int) = move(index, index + 1)
 
+    /** Перетаскивание: переместить элемент с индекса [from] на индекс [to]. */
+    fun onReorder(from: Int, to: Int) = move(from, to)
+
     private fun move(from: Int, to: Int) {
         val list = uiState.value.categories
         if (to < 0 || to >= list.size) return

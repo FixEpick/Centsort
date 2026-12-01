@@ -39,6 +39,9 @@ fun PieChart(
     slices: List<PieSlice>,
     selectedId: String?,
     onSelect: (String?) -> Unit,
+    centerTitle: String,
+    centerAmountKopecks: Long,
+    centerAmountSigned: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val selected = slices.firstOrNull { it.categoryId == selectedId }
@@ -81,7 +84,7 @@ fun PieChart(
             if (size.isEmpty() || slices.isEmpty()) return@Canvas
             val center = Offset(size.width / 2f, size.height / 2f)
             val baseRadius = min(size.width, size.height) / 2f - 14.dp.toPx()
-            val strokeWidth = 26.dp.toPx()
+            val strokeWidth = 32.dp.toPx()
 
             fun drawSlice(slice: PieSlice, startDeg: Float, radius: Float, width: Float) {
                 val sweep = (slice.fraction * 360f - GAP_DEGREES * 2f).coerceAtLeast(1f)
@@ -148,13 +151,12 @@ fun PieChart(
                 )
             }
         } else {
-            val total = slices.sumOf { it.amountKopecks }
             Column(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = stringResource(R.string.stats_total_expenses),
+                    text = centerTitle,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -162,7 +164,11 @@ fun PieChart(
                     modifier = Modifier.padding(horizontal = 24.dp)
                 )
                 Text(
-                    text = formatKopecks(total),
+                    text = if (centerAmountSigned && centerAmountKopecks > 0) {
+                        "+" + formatKopecks(centerAmountKopecks)
+                    } else {
+                        formatKopecks(centerAmountKopecks)
+                    },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,

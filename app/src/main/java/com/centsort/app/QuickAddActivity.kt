@@ -26,6 +26,7 @@ import com.centsort.app.ui.quickadd.QuickAddSheet
 import com.centsort.app.ui.security.AppLockCoordinator
 import com.centsort.app.ui.security.PinEnterScreen
 import com.centsort.app.ui.theme.CentsortTheme
+import com.centsort.app.widget.WidgetUpdater
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -37,6 +38,9 @@ class QuickAddActivity : AppCompatActivity() {
 
     @Inject
     lateinit var settingsDataStore: SettingsDataStore
+
+    @Inject
+    lateinit var widgetUpdater: WidgetUpdater
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,7 +81,11 @@ class QuickAddActivity : AppCompatActivity() {
                                 QuickAddSheet(
                                     initialType = initialType,
                                     onDismiss = { finish() },
-                                    onSaved = { finish() }
+                                    onSaved = {
+                                        // Мгновенно обновляем виджеты до закрытия окна
+                                        widgetUpdater.refreshAll()
+                                        finish()
+                                    }
                                 )
                             }
                         }

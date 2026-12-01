@@ -66,6 +66,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.centsort.app.R
 import com.centsort.app.data.local.model.TransactionType
 import com.centsort.app.domain.model.Category
+import com.centsort.app.domain.model.Transaction
 import com.centsort.app.ui.common.pressScale
 import com.centsort.app.util.categoryIcon
 import com.centsort.app.util.formatEpochDay
@@ -81,6 +82,7 @@ fun AddTransactionBottomSheet(
     onScanClick: () -> Unit,
     onTransferClick: () -> Unit,
     initialType: TransactionType? = null,
+    editingTransaction: Transaction? = null,
     viewModel: AddTransactionViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -90,8 +92,12 @@ fun AddTransactionBottomSheet(
     var showDatePicker by remember { mutableStateOf(false) }
     val amountFocusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) {
-        viewModel.reset()
+    LaunchedEffect(editingTransaction) {
+        if (editingTransaction != null) {
+            viewModel.loadForEdit(editingTransaction)
+        } else {
+            viewModel.reset()
+        }
     }
 
     LaunchedEffect(initialType) {
@@ -126,10 +132,14 @@ fun AddTransactionBottomSheet(
             ) {
             Text(
                 text = stringResource(
-                    if (uiState.type == TransactionType.EXPENSE) {
-                        R.string.add_title_expense
-                    } else {
-                        R.string.add_title_income
+                    when {
+                        uiState.editingTransactionId != null && uiState.type == TransactionType.EXPENSE ->
+                            R.string.edit_title_expense
+                        uiState.editingTransactionId != null ->
+                            R.string.edit_title_income
+                        uiState.type == TransactionType.EXPENSE ->
+                            R.string.add_title_expense
+                        else -> R.string.add_title_income
                     }
                 ),
                 style = MaterialTheme.typography.titleLarge
@@ -232,9 +242,8 @@ fun AddTransactionBottomSheet(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.onCategorySelect(category.id)
-                            if (uiState.amountInput.isBlank()) {
-                                amountFocusRequester.requestFocus()
-                            }
+                            amountFocusRequester.requestFocus()
+                            keyboardController?.show()
                         }
                     )
                 }

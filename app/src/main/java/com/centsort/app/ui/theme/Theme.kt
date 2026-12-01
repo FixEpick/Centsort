@@ -33,10 +33,10 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = SurfaceVariantLight,
     onSurfaceVariant = OnSurfaceVariantLight,
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF8FAFC),
-    surfaceContainer = Color(0xFFF1F5F9),
-    surfaceContainerHigh = Color(0xFFE2E8F0),
-    surfaceContainerHighest = Color(0xFFCBD5E1),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFF7FAFB),
+    surfaceContainerHigh = Color(0xFFEFF4F6),
+    surfaceContainerHighest = Color(0xFFE2EAEF),
     outlineVariant = OutlineVariantLight,
     outline = Color(0xFF94A3B8)
 )

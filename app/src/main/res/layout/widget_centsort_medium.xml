@@ -6,27 +6,34 @@
     android:background="@drawable/widget_background"
     android:padding="12dp">
 
-    <TextView
-        android:id="@+id/widget_account"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/widget_all_accounts"
-        android:textColor="#FF94A3B8"
-        android:textSize="11sp"
-        android:maxLines="1"
-        android:ellipsize="end" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
 
-    <TextView
-        android:id="@+id/widget_balance"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:text="@string/widget_balance_placeholder"
-        android:textColor="@android:color/white"
-        android:textSize="20sp"
-        android:textStyle="bold"
-        android:maxLines="1"
-        android:ellipsize="end" />
+        <TextView
+            android:id="@+id/widget_account"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/widget_all_accounts"
+            android:textColor="#FF9FB8BF"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/widget_balance"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/widget_balance_placeholder"
+            android:textColor="#FFFFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -40,7 +47,7 @@
             android:id="@+id/widget_tx1"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#FFCBD5E1"
+            android:textColor="#FFE8F1F2"
             android:textSize="12sp"
             android:maxLines="1"
             android:ellipsize="end" />
@@ -49,7 +56,8 @@
             android:id="@+id/widget_tx2"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#FFCBD5E1"
+            android:layout_marginTop="3dp"
+            android:textColor="#FFE8F1F2"
             android:textSize="12sp"
             android:maxLines="1"
             android:ellipsize="end" />
@@ -58,7 +66,8 @@
             android:id="@+id/widget_tx3"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#FFCBD5E1"
+            android:layout_marginTop="3dp"
+            android:textColor="#FFE8F1F2"
             android:textSize="12sp"
             android:maxLines="1"
             android:ellipsize="end" />

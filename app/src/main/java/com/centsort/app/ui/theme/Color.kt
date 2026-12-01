@@ -17,10 +17,10 @@ val IncomeLight = Color(0xFF10B981)    // изумрудно-зелёный
 val IncomeDark = Color(0xFF34D399)
 
 // ── Поверхности ──────────────────────────────────────────────────────
-val BackgroundLight = Color(0xFFF8FAFC)
+val BackgroundLight = Color(0xFFF2F5F7)
 val SurfaceLight = Color(0xFFFFFFFF)
 val SurfaceVariantLight = Color(0xFFF1F5F9)
-val OutlineVariantLight = Color(0xFFE2E8F0)
+val OutlineVariantLight = Color(0xFFD5DFE4)
 
 val BackgroundDark = Color(0xFF0F172A) // глубокий сланцевый
 val SurfaceDark = Color(0xFF1E293B)

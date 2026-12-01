@@ -16,6 +16,9 @@
     <string name="action_undo">Undo</string>
     <string name="action_save">Save</string>
     <string name="action_repeat">Repeat</string>
+    <string name="action_edit">Edit</string>
+    <string name="edit_title_expense">Edit expense</string>
+    <string name="edit_title_income">Edit income</string>
     <string name="repeat_last_title">Repeat last entry?</string>
     <string name="repeat_last_body">%1$s — %2$s will be added for today</string>
     <string name="action_cancel">Cancel</string>
@@ -48,6 +51,7 @@
     <string name="categories_color_label">Color</string>
     <string name="categories_move_up">Move up</string>
     <string name="categories_move_down">Move down</string>
+    <string name="categories_drag_handle">Drag to reorder</string>
 <string name="budgets_title">Budgets</string>
     <string name="budgets_with_limit">With limit</string>
     <string name="budgets_without_limit">Without limit</string>
@@ -354,6 +358,12 @@
     <string name="notification_insight_large_title">Large expense</string>
     <string name="notification_insight_large_text">Expense of %1$s detected</string>
     <string name="stats_total_expenses">Total expenses</string>
+    <string name="stats_total_income">Total income</string>
+    <string name="stats_net_balance">Net balance</string>
+    <string name="stats_no_income">No income for this period</string>
+    <string name="stats_no_balance">No data for this period</string>
+    <string name="recurring_collapsed_next">%1$s · %2$s</string>
+    <string name="recurring_collapsed_others">+%1$d more</string>
     <string name="stats_comparison">%1$s vs %2$s</string>
     <string name="stats_trend_title">Expense dynamics</string>
     <string name="stats_counterparties_title">Top counterparties</string>

@@ -7,6 +7,7 @@ import com.centsort.app.data.local.model.TransactionSource
 import com.centsort.app.data.local.model.TransactionType
 import com.centsort.app.data.repository.AccountRepository
 import com.centsort.app.data.repository.CategoryRepository
+import com.centsort.app.data.datastore.SettingsDataStore
 import com.centsort.app.data.repository.TransactionRepository
 import com.centsort.app.domain.model.Transaction
 import com.centsort.app.util.parseToKopecksOrNull
@@ -30,7 +31,8 @@ import javax.inject.Inject
 class AddTransactionViewModel @Inject constructor(
     private val categoryRepository: CategoryRepository,
     private val transactionRepository: TransactionRepository,
-    private val accountRepository: AccountRepository
+    private val accountRepository: AccountRepository,
+    private val settingsDataStore: SettingsDataStore
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AddTransactionUiState())
@@ -40,15 +42,27 @@ class AddTransactionViewModel @Inject constructor(
     val saved: SharedFlow<Unit> = _saved.asSharedFlow()
 
     private val selectedType = MutableStateFlow(TransactionType.EXPENSE)
+    private var editingTransaction: Transaction? = null
+    private var lastCategoryId: String? = null
+    private var lastCategoryType: String? = null
+    private var lastAccountId: String? = null
 
     init {
         viewModelScope.launch {
+            val (catId, catType, accId) = settingsDataStore.getLastUsedTransactionDefaults()
+            lastCategoryId = catId
+            lastCategoryType = catType
+            lastAccountId = accId
+        }
+        viewModelScope.launch {
             accountRepository.observeActive().collect { accounts ->
                 _uiState.update { state ->
-                    // Если счет не выбран, берем первый из списка, иначе дефолтный
-                    val selAcc = if (state.selectedAccountId.isBlank()) {
-                        if (accounts.isNotEmpty()) accounts[0].id else CentsortDatabase.DEFAULT_ACCOUNT_ID
-                    } else state.selectedAccountId
+                    // Сохраняем валидный выбор, иначе последний использованный, иначе первый счёт
+                    val selAcc = state.selectedAccountId
+                        .takeIf { id -> accounts.any { it.id == id } }
+                        ?: lastAccountId?.takeIf { id -> accounts.any { it.id == id } }
+                        ?: accounts.firstOrNull()?.id
+                        ?: CentsortDatabase.DEFAULT_ACCOUNT_ID
                     state.copy(accounts = accounts, selectedAccountId = selAcc).withCanSave()
                 }
             }
@@ -66,9 +80,20 @@ class AddTransactionViewModel @Inject constructor(
                     _uiState.update { state ->
                         val stillValid = state.selectedCategoryId
                             ?.let { id -> categories.any { it.id == id } } ?: false
+                        val fallbackCategory = lastCategoryId
+                            ?.takeIf { lastCategoryType == selectedType.value.name }
+                            ?.takeIf { id -> categories.any { it.id == id } }
                         state.copy(
                             categories = categories,
-                            selectedCategoryId = if (stillValid) state.selectedCategoryId else null
+                            selectedCategoryId = if (stillValid) {
+                                state.selectedCategoryId
+                            } else if (state.editingTransactionId != null) {
+                                // В режиме редактирования не сбрасываем категорию,
+                                // пока список категорий не загрузится и не провалидирует её
+                                state.selectedCategoryId
+                            } else {
+                                fallbackCategory
+                            }
                         ).withCanSave()
                     }
                 }
@@ -114,7 +139,28 @@ class AddTransactionViewModel @Inject constructor(
         _uiState.update { state -> state.copy(note = note) }
     }
 
+    /** Перевод формы в режим редактирования существующей операции. */
+    fun loadForEdit(transaction: Transaction) {
+        editingTransaction = transaction
+        selectedType.value = transaction.type
+        _uiState.update { state ->
+            state.copy(
+                type = transaction.type,
+                amountInput = java.math.BigDecimal.valueOf(transaction.amountKopecks)
+                    .movePointLeft(2).stripTrailingZeros().toPlainString(),
+                amountKopecks = transaction.amountKopecks,
+                selectedCategoryId = transaction.categoryId,
+                selectedAccountId = transaction.accountId,
+                dateEpochDay = transaction.dateEpochDay,
+                note = transaction.note.orEmpty(),
+                editingTransactionId = transaction.id,
+                isSaving = false
+            ).withCanSave()
+        }
+    }
+
     fun reset() {
+        editingTransaction = null
         selectedType.value = TransactionType.EXPENSE
         _uiState.update { state ->
             state.copy(
@@ -125,6 +171,7 @@ class AddTransactionViewModel @Inject constructor(
                 note = "",
                 dateEpochDay = todayEpochDay(),
                 isSaving = false,
+                editingTransactionId = null,
                 selectedAccountId = state.accounts.firstOrNull()?.id
                     ?: state.selectedAccountId
             ).withCanSave()
@@ -141,27 +188,55 @@ class AddTransactionViewModel @Inject constructor(
 
         _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
+            val editing = editingTransaction
             runCatching {
                 val now = System.currentTimeMillis()
-                transactionRepository.insert(
-                    Transaction(
-                        id = UUID.randomUUID().toString(),
-                        type = state.type,
-                        amountKopecks = amount,
-                        categoryId = categoryId,
-                        categoryName = category.name,
-                        categoryColor = category.color,
-                        categoryIcon = category.icon,
-                        dateEpochDay = state.dateEpochDay,
-                        note = state.note.takeIf { it.isNotBlank() },
-                        source = TransactionSource.MANUAL,
-                        receiptId = null,
-                        accountId = accountId,
-                        createdAt = now,
-                        updatedAt = now
+                if (editing != null) {
+                    transactionRepository.update(
+                        editing.copy(
+                            type = state.type,
+                            amountKopecks = amount,
+                            categoryId = categoryId,
+                            categoryName = category.name,
+                            categoryColor = category.color,
+                            categoryIcon = category.icon,
+                            dateEpochDay = state.dateEpochDay,
+                            note = state.note.takeIf { it.isNotBlank() },
+                            accountId = accountId,
+                            updatedAt = now
+                        )
                     )
-                )
+                } else {
+                    transactionRepository.insert(
+                        Transaction(
+                            id = UUID.randomUUID().toString(),
+                            type = state.type,
+                            amountKopecks = amount,
+                            categoryId = categoryId,
+                            categoryName = category.name,
+                            categoryColor = category.color,
+                            categoryIcon = category.icon,
+                            dateEpochDay = state.dateEpochDay,
+                            note = state.note.takeIf { it.isNotBlank() },
+                            source = TransactionSource.MANUAL,
+                            receiptId = null,
+                            accountId = accountId,
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                }
             }.onSuccess {
+                viewModelScope.launch {
+                    settingsDataStore.setLastUsedTransactionDefaults(
+                        categoryId = categoryId,
+                        categoryType = state.type.name,
+                        accountId = accountId
+                    )
+                    lastCategoryId = categoryId
+                    lastCategoryType = state.type.name
+                    lastAccountId = accountId
+                }
                 reset()
                 _saved.tryEmit(Unit)
             }.onFailure {

@@ -1,6 +1,7 @@
 package com.centsort.app.ui.home
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -27,6 +28,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -91,6 +94,8 @@ fun HomeScreen(
     var withdrawGoal by remember { mutableStateOf<SavingsGoal?>(null) }
     var goalActionsFor by remember { mutableStateOf<SavingsGoal?>(null) }
     var repeatCandidate by remember { mutableStateOf<Transaction?>(null) }
+    var editingTransaction by remember { mutableStateOf<Transaction?>(null) }
+    var fabMenuExpanded by remember { mutableStateOf(false) }
     val lastTransaction by viewModel.lastTransaction.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -225,6 +230,11 @@ fun HomeScreen(
                 onGoalLongClick = { goalActionsFor = it }
             )
 
+            Crossfade(
+                targetState = uiState.selectedAccountId,
+                label = "accountContentFade",
+                modifier = Modifier.fillMaxSize()
+            ) {
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -255,8 +265,12 @@ fun HomeScreen(
                             day.items.forEach { item ->
                                 SwipeActionRow(
                                     onDelete = { viewModel.onDelete(item) },
-                                    onRepeat = (item as? TransactionItem)?.let { ti ->
-                                        { viewModel.repeatTransaction(ti.transaction) }
+                                    onEdit = (item as? TransactionItem)?.let {
+                                        {
+                                            editingTransaction = it.transaction
+                                            sheetInitialType = null
+                                            showAddSheet = true
+                                        }
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -273,9 +287,11 @@ fun HomeScreen(
                     }
                 }
             }
+            }
         }
 
         val haptic = LocalHapticFeedback.current
+        Box {
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -283,12 +299,13 @@ fun HomeScreen(
                 .size(56.dp)
                 .combinedClickable(
                     onClick = {
+                        editingTransaction = null
                         sheetInitialType = null
                         showAddSheet = true
                     },
                     onLongClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        lastTransaction?.let { repeatCandidate = it }
+                        fabMenuExpanded = true
                     }
                 ),
             shape = FloatingActionButtonDefaults.shape,
@@ -303,14 +320,65 @@ fun HomeScreen(
                 )
             }
         }
+        DropdownMenu(
+            expanded = fabMenuExpanded,
+            onDismissRequest = { fabMenuExpanded = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.add_type_expense)) },
+                onClick = {
+                    fabMenuExpanded = false
+                    editingTransaction = null
+                    sheetInitialType = TransactionType.EXPENSE
+                    showAddSheet = true
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.add_type_income)) },
+                onClick = {
+                    fabMenuExpanded = false
+                    editingTransaction = null
+                    sheetInitialType = TransactionType.INCOME
+                    showAddSheet = true
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.transfer_button)) },
+                onClick = {
+                    fabMenuExpanded = false
+                    onTransferClick()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.add_scan_receipt)) },
+                onClick = {
+                    fabMenuExpanded = false
+                    onScanClick()
+                }
+            )
+            lastTransaction?.let { last ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_repeat)) },
+                    onClick = {
+                        fabMenuExpanded = false
+                        repeatCandidate = last
+                    }
+                )
+            }
+        }
+        }
 
     }
 
     if (showAddSheet) {
         AddTransactionBottomSheet(
-            onDismiss = { showAddSheet = false },
+            onDismiss = {
+                showAddSheet = false
+                editingTransaction = null
+            },
             snackbarHostState = snackbarHostState,
             initialType = sheetInitialType,
+            editingTransaction = editingTransaction,
             onScanClick = {
                 showAddSheet = false
                 onScanClick()
@@ -416,7 +484,7 @@ fun HomeScreen(
 @Composable
 private fun SwipeActionRow(
     onDelete: () -> Unit,
-    onRepeat: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -424,7 +492,7 @@ private fun SwipeActionRow(
 
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = onRepeat != null,
+        enableDismissFromStartToEnd = onEdit != null,
         modifier = modifier,
         backgroundContent = {
             Row(modifier = Modifier.fillMaxSize()) {
@@ -437,7 +505,7 @@ private fun SwipeActionRow(
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
-                        text = stringResource(R.string.action_repeat),
+                        text = stringResource(R.string.action_edit),
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
@@ -476,7 +544,7 @@ private fun SwipeActionRow(
             }
             SwipeToDismissBoxValue.StartToEnd -> {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onRepeat?.invoke()
+                onEdit?.invoke()
                 dismissState.snapTo(SwipeToDismissBoxValue.Settled)
             }
             else -> Unit

@@ -15,5 +15,6 @@ data class AddTransactionUiState(
     val dateEpochDay: Long = com.centsort.app.util.todayEpochDay(),
     val note: String = "",
     val canSave: Boolean = false,
-    val isSaving: Boolean = false
+    val isSaving: Boolean = false,
+    val editingTransactionId: String? = null
 )

@@ -17,6 +17,9 @@
     <string name="action_undo">Отменить</string>
     <string name="action_save">Сохранить</string>
     <string name="action_repeat">Повторить</string>
+    <string name="action_edit">Изменить</string>
+    <string name="edit_title_expense">Редактировать расход</string>
+    <string name="edit_title_income">Редактировать доход</string>
     <string name="repeat_last_title">Повторить последнюю операцию?</string>
     <string name="repeat_last_body">%1$s — %2$s будет добавлена на сегодня</string>
     <string name="action_cancel">Отмена</string>
@@ -49,6 +52,7 @@
     <string name="categories_color_label">Цвет</string>
     <string name="categories_move_up">Вверх</string>
     <string name="categories_move_down">Вниз</string>
+    <string name="categories_drag_handle">Перетащите для изменения порядка</string>
 <string name="budgets_title">Бюджеты</string>
     <string name="budgets_with_limit">С лимитом</string>
     <string name="budgets_without_limit">Без лимита</string>
@@ -357,6 +361,12 @@
     <string name="notification_insight_large_title">Крупное списание</string>
     <string name="notification_insight_large_text">Обнаружено списание на %1$s</string>
     <string name="stats_total_expenses">Всего расходов</string>
+    <string name="stats_total_income">Всего доходов</string>
+    <string name="stats_net_balance">Чистый баланс</string>
+    <string name="stats_no_income">Нет доходов за этот период</string>
+    <string name="stats_no_balance">Нет данных за этот период</string>
+    <string name="recurring_collapsed_next">%1$s · %2$s</string>
+    <string name="recurring_collapsed_others">ещё %1$d</string>
     <string name="stats_comparison">%1$s к %2$s</string>
     <string name="stats_trend_title">Динамика расходов</string>
     <string name="stats_counterparties_title">Топ контрагентов</string>

@@ -28,4 +28,7 @@ object PreferencesKeys {
     val FAMILY_SYNC_METHOD = stringPreferencesKey("family_sync_method")
     val FAMILY_FOLDER_URI = stringPreferencesKey("family_folder_uri")
     val FAMILY_SEEN_FILES = stringSetPreferencesKey("family_seen_files")
+    val LAST_CATEGORY_ID = stringPreferencesKey("last_category_id")
+    val LAST_CATEGORY_TYPE = stringPreferencesKey("last_category_type")
+    val LAST_ACCOUNT_ID = stringPreferencesKey("last_account_id")
 }

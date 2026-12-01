@@ -79,6 +79,32 @@ class TransactionRepository @Inject constructor(
         }
     }
 
+    /** Обновление существующей операции (редактирование). Категория/название берутся из join. */
+    suspend fun update(transaction: Transaction) {
+        val family = dataStore.familySettings.first()
+        val author = transaction.authorName
+            ?: family.authorName?.takeIf { family.enabled }
+        database.withTransaction {
+            val entity = database.transactionDao().getById(transaction.id)
+                ?: return@withTransaction
+            database.transactionDao().update(
+                entity.copy(
+                    type = transaction.type,
+                    amountKopecks = transaction.amountKopecks,
+                    categoryId = transaction.categoryId,
+                    dateEpochDay = transaction.dateEpochDay,
+                    note = transaction.note,
+                    accountId = transaction.accountId.takeIf { it.isNotBlank() }
+                        ?: entity.accountId,
+                    authorName = author,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+        WidgetUpdateBus.request()
+        if (family.enabled) familySyncRepository.scheduleExport()
+    }
+
     /** Мягкое удаление: is_deleted=1, чтобы удаление синхронизировалось между устройствами. */
     suspend fun deleteById(id: String) {
         val family = dataStore.familySettings.first()

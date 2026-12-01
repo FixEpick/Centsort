@@ -220,16 +220,42 @@ fun StatisticsScreen(
                     EmptyState(
                         icon = Icons.Filled.DateRange,
                         title = stringResource(R.string.empty_statistics_title),
-                        body = stringResource(R.string.stats_no_expenses),
+                        body = stringResource(
+                            when (uiState.statsMode) {
+                                StatsMode.EXPENSES -> R.string.stats_no_expenses
+                                StatsMode.INCOME -> R.string.stats_no_income
+                                StatsMode.BALANCE -> R.string.stats_no_balance
+                            }
+                        ),
                         compact = true
                     )
                 }
             } else {
                 item {
+                    val (centerTitleRes, centerAmount, centerSigned) = when (uiState.statsMode) {
+                        StatsMode.EXPENSES -> Triple(
+                            R.string.stats_total_expenses,
+                            uiState.totalExpenseKopecks,
+                            false
+                        )
+                        StatsMode.INCOME -> Triple(
+                            R.string.stats_total_income,
+                            uiState.totalIncomeKopecks,
+                            false
+                        )
+                        StatsMode.BALANCE -> Triple(
+                            R.string.stats_net_balance,
+                            uiState.totalIncomeKopecks - uiState.totalExpenseKopecks,
+                            true
+                        )
+                    }
                     PieChart(
                         slices = uiState.pieSlices,
                         selectedId = selectedSliceId,
                         onSelect = { selectedSliceId = it },
+                        centerTitle = stringResource(centerTitleRes),
+                        centerAmountKopecks = centerAmount,
+                        centerAmountSigned = centerSigned,
                         modifier = Modifier.fillMaxWidth().height(240.dp)
                     )
                 }

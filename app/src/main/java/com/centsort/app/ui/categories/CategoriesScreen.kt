@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -26,8 +27,15 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -46,6 +54,12 @@ fun CategoriesScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val currentMonth = YearMonth.now()
+
+    // Drag-and-drop состояние списка категорий
+    val listState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+    var dragIndex by remember { mutableIntStateOf(-1) }
+    var fingerY by remember { mutableFloatStateOf(0f) }
 
     Scaffold(
         topBar = {
@@ -112,11 +126,26 @@ fun CategoriesScreen(
                     onAction = viewModel::onCreateClick
                 )
             } else {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize()
+                ) {
                     itemsIndexed(
                         uiState.categories,
                         key = { _, c -> c.id }
                     ) { index, category ->
+                        val isDragging = dragIndex == index
+                        val dragOffset = if (isDragging) {
+                            val info = listState.layoutInfo.visibleItemsInfo
+                                .firstOrNull { it.index == index }
+                            if (info != null) {
+                                fingerY - (info.offset + info.size / 2f)
+                            } else {
+                                0f
+                            }
+                        } else {
+                            0f
+                        }
                         CategoryRow(
                             category = category,
                             index = index,
@@ -126,7 +155,40 @@ fun CategoriesScreen(
                             onUnarchive = { viewModel.onUnarchive(category.id) },
                             onMoveUp = { viewModel.onMoveUp(index) },
                             onMoveDown = { viewModel.onMoveDown(index) },
-                            modifier = Modifier.fillMaxWidth()
+                            isDragging = isDragging,
+                            dragOffsetPx = dragOffset,
+                            onDragStart = {
+                                val info = listState.layoutInfo.visibleItemsInfo
+                                    .firstOrNull { it.index == index }
+                                if (info != null) {
+                                    fingerY = info.offset + info.size / 2f
+                                    dragIndex = index
+                                }
+                            },
+                            onDrag = { deltaY ->
+                                fingerY += deltaY
+                                val current = dragIndex
+                                if (current >= 0) {
+                                    val target = listState.layoutInfo.visibleItemsInfo
+                                        .filter { it.index != current }
+                                        .minByOrNull {
+                                            kotlin.math.abs(
+                                                (it.offset + it.size / 2f) - fingerY
+                                            )
+                                        }?.index
+                                    if (target != null && target != current &&
+                                        target in uiState.categories.indices
+                                    ) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.onReorder(current, target)
+                                        dragIndex = target
+                                    }
+                                }
+                            },
+                            onDragEnd = { dragIndex = -1 },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem()
                         )
                     }
                 }

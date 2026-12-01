@@ -1,6 +1,12 @@
 package com.centsort.app.ui.home.components
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -26,7 +32,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,10 +53,12 @@ import kotlin.math.roundToInt
 
 private val StripCardWidth = 200.dp
 private val StripCardShape = RoundedCornerShape(16.dp)
-private val ProgressBarHeight = 10.dp
+private val ProgressBarHeight = 12.dp
+private val ProgressBarShape = RoundedCornerShape(6.dp)
 
-/** Порог доли бюджета, при котором карточка подсвечивается тревогой. */
-private const val BUDGET_ALERT_RATIO = 0.85f
+/** Пороги доли бюджета: спокойный → предупреждение → превышение. */
+private const val BUDGET_WARN_RATIO = 0.75f
+private const val BUDGET_ALERT_RATIO = 1.0f
 
 /**
  * Единая горизонтальная лента «Бюджеты и цели» на главном экране.
@@ -127,20 +137,34 @@ private fun BudgetStripCard(
     onClick: () -> Unit
 ) {
     val ratio = progress.ratio
-    val animatedRatio by animateFloatAsState(
-        targetValue = ratio.coerceIn(0f, 1f),
-        label = "budgetProgress"
-    )
-    val alert = ratio >= BUDGET_ALERT_RATIO
-    val progressColor = when {
-        ratio < 0.75f -> MaterialTheme.colorScheme.primary
-        ratio <= 1.0f -> MaterialTheme.colorScheme.tertiary
-        else -> MaterialTheme.colorScheme.error
+    // Прогресс заполняется с нуля при первом появлении карточки
+    val progressAnim = remember { Animatable(0f) }
+    LaunchedEffect(ratio) {
+        progressAnim.animateTo(ratio.coerceIn(0f, 1f))
     }
-    val borderColor = if (alert) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.outlineVariant
+    val animatedRatio = progressAnim.value
+    val exceeded = ratio >= BUDGET_ALERT_RATIO
+    val warning = ratio >= BUDGET_WARN_RATIO && !exceeded
+    // Мягкая пульсация красной подложки при превышении лимита
+    val infiniteTransition = rememberInfiniteTransition(label = "budgetAlertPulse")
+    val alertAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.12f,
+        targetValue = 0.32f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "budgetAlertAlpha"
+    )
+    val progressColor = when {
+        exceeded -> Color(0xFFE53935)
+        warning -> Color(0xFFF59E0B)
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val borderColor = when {
+        exceeded -> Color(0xFFE53935)
+        warning -> Color(0xFFF59E0B)
+        else -> MaterialTheme.colorScheme.outlineVariant
     }
 
     Card(
@@ -148,10 +172,12 @@ private fun BudgetStripCard(
             .width(StripCardWidth)
             .clickable(onClick = onClick),
         shape = StripCardShape,
-        border = BorderStroke(if (alert) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(if (exceeded || warning) 1.5.dp else 1.dp, borderColor),
         colors = CardDefaults.cardColors(
-            containerColor = if (alert) {
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+            containerColor = if (exceeded) {
+                MaterialTheme.colorScheme.error.copy(alpha = alertAlpha)
+            } else if (warning) {
+                Color(0xFFF59E0B).copy(alpha = 0.12f)
             } else {
                 MaterialTheme.colorScheme.surfaceContainerLow
             }
@@ -178,9 +204,10 @@ private fun BudgetStripCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
-                    .height(ProgressBarHeight),
+                    .height(ProgressBarHeight)
+                    .clip(ProgressBarShape),
                 color = progressColor,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
             Text(
                 text = stringResource(
@@ -205,10 +232,11 @@ private fun GoalStripCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val animatedRatio by animateFloatAsState(
-        targetValue = goal.progressFraction,
-        label = "goalProgress"
-    )
+    val goalAnim = remember { Animatable(0f) }
+    LaunchedEffect(goal.progressFraction) {
+        goalAnim.animateTo(goal.progressFraction.coerceIn(0f, 1f))
+    }
+    val animatedRatio = goalAnim.value
     val goalColor = Color(goal.color)
     val percent = (goal.progressFraction * 100).roundToInt()
 
@@ -259,9 +287,10 @@ private fun GoalStripCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
-                    .height(ProgressBarHeight),
+                    .height(ProgressBarHeight)
+                    .clip(ProgressBarShape),
                 color = goalColor,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
             Text(
                 text = stringResource(

@@ -236,6 +236,24 @@ class SettingsDataStore @Inject constructor(
         }
     }
 
+    /** Последние использованные категория/счёт для быстрого ввода. */
+    suspend fun getLastUsedTransactionDefaults(): Triple<String?, String?, String?> {
+        val prefs = dataStore.data.first()
+        return Triple(
+            prefs[PreferencesKeys.LAST_CATEGORY_ID],
+            prefs[PreferencesKeys.LAST_CATEGORY_TYPE],
+            prefs[PreferencesKeys.LAST_ACCOUNT_ID]
+        )
+    }
+
+    suspend fun setLastUsedTransactionDefaults(categoryId: String, categoryType: String, accountId: String) {
+        dataStore.edit { prefs ->
+            prefs[PreferencesKeys.LAST_CATEGORY_ID] = categoryId
+            prefs[PreferencesKeys.LAST_CATEGORY_TYPE] = categoryType
+            prefs[PreferencesKeys.LAST_ACCOUNT_ID] = accountId
+        }
+    }
+
     suspend fun getSchemaVersion(): Int {
         val prefs = dataStore.data.first()
         val existing = prefs[PreferencesKeys.SCHEMA_VERSION]

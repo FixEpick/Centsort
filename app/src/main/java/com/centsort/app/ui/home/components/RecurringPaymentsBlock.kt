@@ -2,7 +2,7 @@ package com.centsort.app.ui.home.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,14 +11,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,9 +47,9 @@ import com.centsort.app.util.todayEpochDay
 import java.util.Locale
 
 /**
- * Компактный блок регулярных платежей на главном экране.
- * - Есть платежи в окне 0–7 дней → карточка-напоминание со списком и кнопкой «Провести».
- * - Все платежи дальше 7 дней → сводная строка с ближайшим платежом.
+ * Сворачиваемый блок регулярных платежей на главном экране.
+ * - Свёрнут: одна строка «Регулярные платежи • ближайший: …».
+ * - Развёрнут: напоминания о платежах в окне 0–7 дней или сводка.
  * - Нет активных платежей → блок не отображается.
  */
 @Composable
@@ -55,39 +63,40 @@ fun RecurringPaymentsBlock(
     val active = payments.filter { it.isActive }
     if (active.isEmpty()) return
 
+    var expanded by rememberSaveable { mutableStateOf(false) }
+
     val upcoming = active
         .filter { RecurringScheduler.inReminderWindow(it.nextRunEpochDay, today) }
         .sortedBy { it.nextRunEpochDay }
+    val nearest = active.minByOrNull { it.nextRunEpochDay } ?: return
 
-    if (upcoming.isNotEmpty()) {
-        ReminderCard(upcoming, today, onRunNow, onOpenAll, modifier)
+    val hasReminders = upcoming.isNotEmpty()
+    val containerColor = if (hasReminders) {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
     } else {
-        val nearest = active.minByOrNull { it.nextRunEpochDay } ?: return
-        SummaryCard(nearest, onOpenAll, modifier)
+        MaterialTheme.colorScheme.surfaceContainerLow
     }
-}
+    val borderColor = if (hasReminders) {
+        MaterialTheme.colorScheme.secondary
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
 
-@Composable
-private fun ReminderCard(
-    upcoming: List<RecurringPayment>,
-    today: Long,
-    onRunNow: (String) -> Unit,
-    onOpenAll: () -> Unit,
-    modifier: Modifier
-) {
     Card(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, borderColor)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column {
+            // Заголовок — кликабельный, сворачивает/разворачивает блок
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -96,6 +105,13 @@ private fun ReminderCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = { expanded = !expanded }) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 TextButton(onClick = onOpenAll) {
                     Text(
                         text = stringResource(R.string.recurring_block_view_all),
@@ -103,12 +119,70 @@ private fun ReminderCard(
                     )
                 }
             }
-            upcoming.forEach { payment ->
-                ReminderRow(
-                    payment = payment,
-                    daysUntil = RecurringScheduler.daysUntil(payment.nextRunEpochDay, today),
-                    onRunNow = { onRunNow(payment.id) }
-                )
+
+            if (!expanded) {
+                // Компактная сводка в одну строку
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color(nearest.categoryColor)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = categoryIcon(nearest.categoryIcon),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    val others = active.size - 1
+                    val summary = stringResource(
+                        R.string.recurring_collapsed_next,
+                        nearest.title,
+                        dueBadgeText(RecurringScheduler.daysUntil(nearest.nextRunEpochDay, today))
+                    ) + if (others > 0) {
+                        " · " + stringResource(R.string.recurring_collapsed_others, others)
+                    } else {
+                        ""
+                    }
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 10.dp)
+                    )
+                    Text(
+                        text = formatKopecks(nearest.amountKopecks, Locale.getDefault()),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (nearest.type == TransactionType.EXPENSE) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.padding(end = 4.dp)
+                    )
+                }
+            } else if (hasReminders) {
+                upcoming.forEach { payment ->
+                    ReminderRow(
+                        payment = payment,
+                        daysUntil = RecurringScheduler.daysUntil(payment.nextRunEpochDay, today),
+                        onRunNow = { onRunNow(payment.id) }
+                    )
+                }
+            } else {
+                SummaryRow(nearest = nearest)
             }
         }
     }
@@ -123,7 +197,7 @@ private fun ReminderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Цветная иконка категории
@@ -210,64 +284,43 @@ private fun dueBadgeText(daysUntil: Long): String = when (daysUntil) {
 }
 
 @Composable
-private fun SummaryCard(
-    nearest: RecurringPayment,
-    onOpenAll: () -> Unit,
-    modifier: Modifier
-) {
-    Card(
-        onClick = onOpenAll,
-        modifier = modifier
+private fun SummaryRow(nearest: RecurringPayment) {
+    Row(
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color(nearest.categoryColor)),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color(nearest.categoryColor)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = categoryIcon(nearest.categoryIcon),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 10.dp)) {
-                Text(
-                    text = stringResource(R.string.recurring_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "${nearest.title} • ${formatEpochDay(nearest.nextRunEpochDay, Locale.getDefault())}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Icon(
+                imageVector = categoryIcon(nearest.categoryIcon),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Column(modifier = Modifier
+            .weight(1f)
+            .padding(horizontal = 10.dp)) {
             Text(
-                text = formatKopecks(nearest.amountKopecks, Locale.getDefault()),
-                style = MaterialTheme.typography.titleSmall,
-                color = if (nearest.type == TransactionType.EXPENSE) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                }
+                text = nearest.title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${formatEpochDay(nearest.nextRunEpochDay, Locale.getDefault())} • " +
+                    formatKopecks(nearest.amountKopecks, Locale.getDefault()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

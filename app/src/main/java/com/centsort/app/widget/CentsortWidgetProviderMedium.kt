@@ -56,10 +56,15 @@ class CentsortWidgetProviderMedium : AppWidgetProvider() {
                         if (tx == null) {
                             views.setTextViewText(txIds[i], "")
                         } else {
-                            val sign = if (tx.type == TransactionType.EXPENSE) "−" else "+"
+                            val isExpense = tx.type == TransactionType.EXPENSE
+                            val sign = if (isExpense) "−" else "+"
                             views.setTextViewText(
                                 txIds[i],
                                 "$sign${formatKopecks(tx.amountKopecks, Locale.getDefault())} ${tx.categoryName}"
+                            )
+                            views.setTextColor(
+                                txIds[i],
+                                if (isExpense) COLOR_EXPENSE else COLOR_INCOME
                             )
                         }
                     }
@@ -105,5 +110,7 @@ class CentsortWidgetProviderMedium : AppWidgetProvider() {
 
     private companion object {
         const val RECENT_COUNT = 3
+        const val COLOR_EXPENSE = 0xFFFF8A80.toInt()
+        const val COLOR_INCOME = 0xFF69F0AE.toInt()
     }
 }
