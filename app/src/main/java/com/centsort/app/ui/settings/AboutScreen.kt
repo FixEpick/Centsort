@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -18,6 +20,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -35,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.centsort.app.BuildConfig
 import com.centsort.app.R
 import com.centsort.app.data.local.DB_SCHEMA_VERSION
-import com.centsort.app.ui.update.UpdateCheckNotice
+import com.centsort.app.ui.update.UpdateNotice
 import com.centsort.app.ui.update.UpdateViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,9 +50,14 @@ fun AboutScreen(
 ) {
     var showPrivacyDialog by remember { mutableStateOf(false) }
     val isChecking by viewModel.isChecking.collectAsState()
-    val notice by viewModel.notice.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var notice by remember { mutableStateOf<UpdateNotice?>(null) }
+    LaunchedEffect(Unit) {
+        viewModel.notices.collect { notice = it }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
@@ -119,10 +128,18 @@ fun AboutScreen(
             HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
             OutlinedButton(
-                onClick = viewModel::checkForUpdates,
+                onClick = { viewModel.checkForUpdates() },
                 enabled = !isChecking,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                if (isChecking) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .padding(end = 8.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
                 Text(
                     text = stringResource(
                         if (isChecking) R.string.update_checking
@@ -131,18 +148,16 @@ fun AboutScreen(
                 )
             }
             notice?.let { n ->
-                Text(
-                    text = stringResource(
-                        when (n) {
-                            UpdateCheckNotice.UP_TO_DATE -> R.string.update_up_to_date
-                            UpdateCheckNotice.CHECK_FAILED -> R.string.update_check_failed
-                        }
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-                LaunchedEffect(n) { viewModel.consumeNotice() }
+                val message = when (n) {
+                    UpdateNotice.UpToDate -> stringResource(R.string.update_up_to_date)
+                    is UpdateNotice.CheckFailed -> n.detail
+                        ?.let { stringResource(R.string.update_check_failed_detail, it) }
+                        ?: stringResource(R.string.update_check_failed)
+                }
+                LaunchedEffect(n) {
+                    snackbarHostState.showSnackbar(message)
+                    notice = null
+                }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))

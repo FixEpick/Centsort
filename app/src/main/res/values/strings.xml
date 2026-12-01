@@ -259,6 +259,7 @@
     <string name="update_checking">Checking for updates…</string>
     <string name="update_up_to_date">You have the latest version</string>
     <string name="update_check_failed">Failed to check for updates</string>
+    <string name="update_check_failed_detail">Failed to check for updates: %1$s</string>
     <string name="update_dialog_title">Update available v%1$s</string>
     <string name="update_dialog_download">Download &amp; install</string>
     <string name="update_dialog_later">Later</string>

@@ -21,7 +21,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class GitHubUpdateManager @Inject constructor(
+open class GitHubUpdateManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     companion object {
@@ -39,7 +39,7 @@ class GitHubUpdateManager @Inject constructor(
     val isRepoConfigured: Boolean
         get() = !GITHUB_REPO.contains("YOUR_GITHUB_USERNAME")
 
-    suspend fun checkForUpdates(): UpdateCheckResult = withContext(Dispatchers.IO) {
+    open suspend fun checkForUpdates(): UpdateCheckResult = withContext(Dispatchers.IO) {
         try {
             val connection = URL(API_URL).openConnection() as HttpURLConnection
             connection.connectTimeout = CONNECT_TIMEOUT_MS
@@ -51,7 +51,7 @@ class GitHubUpdateManager @Inject constructor(
             val code = connection.responseCode
             if (code != HttpURLConnection.HTTP_OK) {
                 connection.disconnect()
-                return@withContext UpdateCheckResult.CheckFailed
+                return@withContext UpdateCheckResult.CheckFailed("HTTP $code")
             }
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             connection.disconnect()
@@ -59,7 +59,7 @@ class GitHubUpdateManager @Inject constructor(
             val release = parseGitHubRelease(
                 body,
                 Build.SUPPORTED_ABIS.toList()
-            ) ?: return@withContext UpdateCheckResult.CheckFailed
+            ) ?: return@withContext UpdateCheckResult.CheckFailed("invalid release response")
             val apkUrl = release.apkUrl ?: return@withContext UpdateCheckResult.UpToDate
             if (!isNewerVersion(release.version, BuildConfig.VERSION_NAME)) {
                 return@withContext UpdateCheckResult.UpToDate
@@ -71,7 +71,7 @@ class GitHubUpdateManager @Inject constructor(
             )
         } catch (e: Exception) {
             Log.e(TAG, "checkForUpdates failed", e)
-            UpdateCheckResult.CheckFailed
+            UpdateCheckResult.CheckFailed("${e.javaClass.simpleName}: ${e.message ?: "unknown"}")
         }
     }
 

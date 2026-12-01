@@ -260,6 +260,7 @@
     <string name="update_checking">Проверка обновлений…</string>
     <string name="update_up_to_date">У вас последняя версия</string>
     <string name="update_check_failed">Не удалось проверить обновления</string>
+    <string name="update_check_failed_detail">Не удалось проверить обновления: %1$s</string>
     <string name="update_dialog_title">Доступно обновление v%1$s</string>
     <string name="update_dialog_download">Скачать и установить</string>
     <string name="update_dialog_later">Позже</string>

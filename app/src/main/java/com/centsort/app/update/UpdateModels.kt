@@ -11,7 +11,7 @@ sealed interface UpdateCheckResult {
     ) : UpdateCheckResult
 
     data object UpToDate : UpdateCheckResult
-    data object CheckFailed : UpdateCheckResult
+    data class CheckFailed(val detail: String? = null) : UpdateCheckResult
 }
 
 /** Распарсенный релиз GitHub (без сети — чистая функция для тестов). */

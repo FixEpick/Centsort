@@ -6,14 +6,20 @@ import com.centsort.app.update.GitHubUpdateManager
 import com.centsort.app.update.UpdateBus
 import com.centsort.app.update.UpdateCheckResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Результат ручной проверки для AboutScreen (up-to-date / failed). */
-enum class UpdateCheckNotice { UP_TO_DATE, CHECK_FAILED }
+/** Одноразовое UI-событие результата ручной проверки обновлений. */
+sealed interface UpdateNotice {
+    data object UpToDate : UpdateNotice
+    data class CheckFailed(val detail: String?) : UpdateNotice
+}
 
 @HiltViewModel
 class UpdateViewModel @Inject constructor(
@@ -26,8 +32,8 @@ class UpdateViewModel @Inject constructor(
     private val _isChecking = MutableStateFlow(false)
     val isChecking: StateFlow<Boolean> = _isChecking.asStateFlow()
 
-    private val _notice = MutableStateFlow<UpdateCheckNotice?>(null)
-    val notice: StateFlow<UpdateCheckNotice?> = _notice.asStateFlow()
+    private val _notices = MutableSharedFlow<UpdateNotice>(extraBufferCapacity = 4)
+    val notices: SharedFlow<UpdateNotice> = _notices.asSharedFlow()
 
     /** null — не качаем; 0..100 — прогресс; -1 — ошибка загрузки. */
     private val _downloadProgress = MutableStateFlow<Int?>(null)
@@ -40,11 +46,10 @@ class UpdateViewModel @Inject constructor(
     private val _permissionRequired = MutableStateFlow(false)
     val permissionRequired: StateFlow<Boolean> = _permissionRequired.asStateFlow()
 
-    fun checkForUpdates() {
+    fun checkForUpdates(isManual: Boolean = true) {
         if (_isChecking.value) return
         viewModelScope.launch {
             _isChecking.value = true
-            _notice.value = null
             when (val result = manager.checkForUpdates()) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     bus.show(
@@ -55,15 +60,13 @@ class UpdateViewModel @Inject constructor(
                         )
                     )
                 }
-                UpdateCheckResult.UpToDate -> _notice.value = UpdateCheckNotice.UP_TO_DATE
-                UpdateCheckResult.CheckFailed -> _notice.value = UpdateCheckNotice.CHECK_FAILED
+                UpdateCheckResult.UpToDate ->
+                    if (isManual) _notices.emit(UpdateNotice.UpToDate)
+                is UpdateCheckResult.CheckFailed ->
+                    if (isManual) _notices.emit(UpdateNotice.CheckFailed(result.detail))
             }
             _isChecking.value = false
         }
-    }
-
-    fun consumeNotice() {
-        _notice.value = null
     }
 
     fun startDownload() {
