@@ -46,16 +46,16 @@ data class FamilySyncResult(
  * папку (SAF), ручной обмен файлом и синхронизация по локальному Wi-Fi.
  */
 @Singleton
-class FamilySyncRepository @Inject constructor(
+open class FamilySyncRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val db: CentsortDatabase,
     private val dataStore: SettingsDataStore,
     private val engine: FamilySyncEngine,
     private val p2p: FamilyP2pManager
 ) {
-    val settings: Flow<FamilySettings> = dataStore.familySettings
+    open val settings: Flow<FamilySettings> = dataStore.familySettings
 
-    suspend fun saveSettings(
+    open suspend fun saveSettings(
         enabled: Boolean,
         authorName: String?,
         password: String?,
@@ -67,7 +67,7 @@ class FamilySyncRepository @Inject constructor(
         dataStore.setFamilySyncMethod(method.value)
     }
 
-    suspend fun setFolderUri(uri: String?) = dataStore.setFamilyFolderUri(uri)
+    open suspend fun setFolderUri(uri: String?) = dataStore.setFamilyFolderUri(uri)
 
     private suspend fun requireCredentials(): FamilySettings {
         val s = dataStore.familySettings.first()
@@ -90,7 +90,7 @@ class FamilySyncRepository @Inject constructor(
     // ── Folder sync ──────────────────────────────────────────────────
 
     /** Запись своего пакета в общую папку (перезапись). */
-    suspend fun exportToFolder(): Result<Unit> = withContext(Dispatchers.IO) {
+    open suspend fun exportToFolder(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val s = requireCredentials()
             val folderUri = s.folderUri ?: error("folder not selected")
@@ -109,7 +109,7 @@ class FamilySyncRepository @Inject constructor(
     }
 
     /** Чтение новых пакетов из общей папки и слияние. */
-    suspend fun importFromFolder(): Result<FamilyMergeReport> = withContext(Dispatchers.IO) {
+    open suspend fun importFromFolder(): Result<FamilyMergeReport> = withContext(Dispatchers.IO) {
         runCatching {
             val s = requireCredentials()
             val folderUri = s.folderUri ?: error("folder not selected")
@@ -148,7 +148,7 @@ class FamilySyncRepository @Inject constructor(
 
     // ── Manual file exchange ─────────────────────────────────────────
 
-    suspend fun exportToFile(uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+    open suspend fun exportToFile(uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val encrypted = buildEncryptedPackage() ?: error("family mode not configured")
             context.contentResolver.openOutputStream(uri, "wt")?.use {
@@ -157,7 +157,7 @@ class FamilySyncRepository @Inject constructor(
         }
     }
 
-    suspend fun importFromFile(uri: Uri): Result<FamilyMergeReport> = withContext(Dispatchers.IO) {
+    open suspend fun importFromFile(uri: Uri): Result<FamilyMergeReport> = withContext(Dispatchers.IO) {
         runCatching {
             val s = requireCredentials()
             val bytes = context.contentResolver.openInputStream(uri)?.use {
@@ -171,24 +171,32 @@ class FamilySyncRepository @Inject constructor(
 
     // ── Wi-Fi P2P ────────────────────────────────────────────────────
 
-    suspend fun discoverDevices() = p2p.discoverDevices()
+    open suspend fun discoverDevices() = p2p.discoverDevices()
 
-    suspend fun syncP2P(): Result<FamilyMergeReport> {
-        val s = requireCredentials()
-        var merged: FamilyMergeReport? = null
-        val result = p2p.syncNow(
-            password = s.password!!,
-            packageProvider = { buildEncryptedPackage() ?: ByteArray(0) },
-            onPackage = { encrypted ->
-                runCatching {
-                    val plain = FamilyCrypto.decrypt(s.password!!, encrypted)
-                    val data = FamilyPackage.parse(plain)
-                    val report = engine.merge(data)
-                    merged = merged?.let { combine(it, report) } ?: report
+    /**
+     * Синхронизация по Wi-Fi. Ошибки валидации (нет имени/пароля,
+     * семейный режим выключен) возвращаются как Result.failure —
+     * без неперехваченных исключений.
+     */
+    open suspend fun syncP2P(): Result<FamilyMergeReport> {
+        return runCatching {
+            val s = requireCredentials()
+            var merged: FamilyMergeReport? = null
+            val result = p2p.syncNow(
+                password = s.password!!,
+                packageProvider = { buildEncryptedPackage() ?: ByteArray(0) },
+                onPackage = { encrypted ->
+                    runCatching {
+                        val plain = FamilyCrypto.decrypt(s.password!!, encrypted)
+                        val data = FamilyPackage.parse(plain)
+                        val report = engine.merge(data)
+                        merged = merged?.let { combine(it, report) } ?: report
+                    }
                 }
-            }
-        )
-        return result.map { merged ?: FamilyMergeReport() }
+            )
+            result.getOrThrow()
+            merged ?: FamilyMergeReport()
+        }
     }
 
     // ── Scheduling ───────────────────────────────────────────────────

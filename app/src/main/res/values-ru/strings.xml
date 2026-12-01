@@ -393,6 +393,7 @@
     <string name="family_status_synced_changes">Синхронизировано: %1$d операций, %2$d счетов</string>
     <string name="family_status_synced_none">Уже актуально</string>
     <string name="family_status_error">Ошибка синхронизации</string>
+    <string name="family_credentials_hint">Введите имя и семейный пароль для синхронизации</string>
     <string name="family_report">Объединено: %1$d операций, %2$d счетов</string>
     <string name="author_filter_all">Все</string>
     <string name="author_filter_mine">Мои</string>

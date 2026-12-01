@@ -388,6 +388,7 @@
     <string name="family_status_synced_changes">Synced: %1$d operations, %2$d accounts</string>
     <string name="family_status_synced_none">Already up to date</string>
     <string name="family_status_error">Sync failed</string>
+    <string name="family_credentials_hint">Enter your name and family password to enable sync</string>
     <string name="family_report">Merged: %1$d transactions, %2$d accounts</string>
     <string name="author_filter_all">All</string>
     <string name="author_filter_mine">Mine</string>

@@ -133,6 +133,13 @@ fun FamilyBudgetScreen(
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (uiState.authorName.isBlank() || uiState.password.isBlank()) {
+                    Text(
+                        text = stringResource(R.string.family_credentials_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
 
                 // Выбор способа обмена
                 Text(
@@ -195,7 +202,9 @@ fun FamilyBudgetScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { viewModel.onDiscover() },
-                                enabled = !uiState.isSyncing && hasP2pPermissions()
+                                enabled = !uiState.isSyncing && hasP2pPermissions() &&
+                                    uiState.authorName.isNotBlank() &&
+                                    uiState.password.isNotBlank()
                             ) {
                                 Text(stringResource(R.string.family_discover))
                             }
@@ -229,12 +238,20 @@ fun FamilyBudgetScreen(
 
                 // Ручной обмен файлом
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = {
-                        exportPicker.launch("centsort_family_package.bin")
-                    }) {
+                    TextButton(
+                        onClick = {
+                            exportPicker.launch("centsort_family_package.bin")
+                        },
+                        enabled = uiState.authorName.isNotBlank() &&
+                            uiState.password.isNotBlank()
+                    ) {
                         Text(stringResource(R.string.family_export_file))
                     }
-                    TextButton(onClick = { importPicker.launch(arrayOf("*/*")) }) {
+                    TextButton(
+                        onClick = { importPicker.launch(arrayOf("*/*")) },
+                        enabled = uiState.authorName.isNotBlank() &&
+                            uiState.password.isNotBlank()
+                    ) {
                         Text(stringResource(R.string.family_import_file))
                     }
                 }
@@ -248,6 +265,7 @@ fun FamilyBudgetScreen(
                                 "file_exported" -> R.string.family_status_file_exported
                                 "synced_changes" -> R.string.family_status_synced_changes
                                 "synced_none" -> R.string.family_status_synced_none
+                                "credentials_missing" -> R.string.family_credentials_hint
                                 else -> R.string.family_status_error
                             }
                         ),
