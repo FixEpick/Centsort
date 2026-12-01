@@ -88,7 +88,8 @@ class UpdateViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 _downloadProgress.value = -1
-                _downloadError.value = e.message
+                _downloadError.value =
+                    "${e.javaClass.simpleName}: ${e.message ?: "unknown"}"
             }
         }
     }

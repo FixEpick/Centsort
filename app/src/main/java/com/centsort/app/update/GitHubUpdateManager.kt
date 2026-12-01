@@ -12,6 +12,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -137,10 +138,10 @@ class GitHubUpdateManager @Inject constructor(
         } catch (e: Exception) {
             part.delete()
             target.delete()
-            Log.e(TAG, "downloadApk failed: ${e.message}", e)
+            Log.e(TAG, "downloadApk failed: ${e.javaClass.simpleName}: ${e.message}", e)
             throw e
         }
-    }
+    }.flowOn(Dispatchers.IO)
 
     fun downloadedApkFile(): File = File(context.cacheDir, "updates/$APK_FILE_NAME")
 
